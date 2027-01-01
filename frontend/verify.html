@@ -10,6 +10,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js"></script>
+    <script src="auth.js"></script>
 
     <style>
         .verify-icon {
@@ -62,8 +63,8 @@
             <h1>Verify your email to continue.</h1>
 
             <p>
-                We sent a 6-digit code to the email address you registered
-                with. It keeps your examination account secure.
+                Enter the 6-digit code sent to your email. If it hasn't arrived,
+                use Resend OTP below.
             </p>
         </div>
 
@@ -82,8 +83,7 @@
             <h2>Enter your code</h2>
 
             <p class="card-sub">
-                We have sent a verification code to your email address.
-                Please enter it below.
+                Check your email for a verification code, or request a new one below.
             </p>
 
             <!-- OTP FORM -->
@@ -127,13 +127,18 @@
 </div>
 
 <script>
-const API_BASE_URL = "http://127.0.0.1:8000";
+const API_BASE_URL = API_BASE; // from auth.js
 
 const email = new URLSearchParams(window.location.search).get("email");
+const notice = new URLSearchParams(window.location.search).get("notice");
 
 const verifyForm = document.getElementById("verifyForm");
 const verifyMessage = document.getElementById("verifyMessage");
 const resendButton = document.getElementById("resendButton");
+
+if (notice) {
+    verifyMessage.textContent = notice;
+}
 
 if (!email) {
     verifyMessage.textContent =

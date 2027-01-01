@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Manage Examinations | Exam Guard</title>
     <script src="auth.js"></script>
+    <script src="data-sync.js"></script>
     <script>requireRole("examiner");</script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -95,6 +96,7 @@
     Exam Guard © 2026
 </footer>
 
+<script src="monitoring.js"></script>
 <script>
 
     function displayExams() {
@@ -131,7 +133,11 @@
                     <strong>Start Time:</strong> ${escapeHTML(exam.startTime || "")}<br>
                     <strong>Duration:</strong> ${escapeHTML(exam.duration || "")} minutes<br>
                     <strong>Total Marks:</strong> ${escapeHTML(exam.totalMarks || "")}<br>
-                    <strong>Questions:</strong> ${escapeHTML(exam.totalQuestions || "")}
+                    <strong>Questions:</strong> ${escapeHTML(exam.totalQuestions || "")}<br>
+                    <strong>Warning limit:</strong> ${
+                        Number(exam.maxWarnings) === 0 ? "Off (log only)"
+                        : escapeHTML(String(exam.maxWarnings ?? 3)) + " warnings, then auto-submit"
+                    }
                 </p>
 
                 <button class="delete-btn"

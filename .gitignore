@@ -1,0 +1,29 @@
+# ---- Secrets: never commit ----
+.env
+!.env.example
+
+# ---- Personal data: databases, screenshots, KYC photos, backups ----
+*.db
+*.db-journal
+backend/uploads/
+backend/backups/
+
+# ---- Generated / local ----
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.tar.gz
+*.zip
+~$*
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# ---- Deployment files: kept on this laptop only, not on GitHub ----
+DEPLOY.md
+PUBLIC_DEMO.md
+deploy/
+backend/serve_public.py

@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verify Your Identity | Exam Guard</title>
+    <script src="auth.js"></script>
+    <script src="data-sync.js"></script>
+    <script>requireRole("student");</script>
+    <script src="kyc-camera.js"></script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js"></script>
+
+    <style>
+        .steps {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 18px;
+        }
+
+        .step-title {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 0 0 6px;
+        }
+
+        .step-num {
+            display: inline-grid;
+            place-items: center;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: var(--primary-soft);
+            color: var(--primary);
+            font-weight: 700;
+            font-size: 13px;
+        }
+
+        .hint { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+
+        .preview {
+            width: 100%;
+            aspect-ratio: 4 / 3;
+            border-radius: var(--radius);
+            border: 1px dashed var(--border);
+            background: var(--surface-2);
+            object-fit: contain;
+            display: block;
+        }
+
+        video.preview { object-fit: cover; transform: scaleX(-1); border-style: solid; }
+
+        .prompt {
+            min-height: 22px;
+            margin: 10px 0;
+            font-weight: 600;
+            color: var(--primary);
+            font-size: 14px;
+        }
+
+        .row { display: flex; gap: 10px; flex-wrap: wrap; }
+
+        .status-card { display: flex; gap: 14px; align-items: flex-start; }
+        .status-card h2 { margin: 0 0 4px; }
+        .status-card p { margin: 0; color: var(--muted); }
+
+        .badge.danger { background: var(--danger-soft); color: var(--danger); }
+        .badge.warning { background: var(--warning-soft); color: var(--warning); }
+
+        .error { color: var(--danger); font-weight: 600; font-size: 14px; min-height: 20px; margin-top: 10px; }
+        .ok { color: var(--success); font-weight: 600; font-size: 14px; }
+
+        [hidden] { display: none !important; }
+    </style>
+</head>
+
+<body>
+
+<header class="appbar">
+    <div class="appbar-inner">
+        <div class="brand">
+            <span class="brand-mark"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8.5 8 9 4.5-.5 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <span class="brand-name">Exam Guard</span>
+        </div>
+        <span class="appbar-tag"><span class="live-dot"></span><span>Identity verification</span></span>
+    </div>
+</header>
+
+<main class="page">
+
+    <div class="page-head">
+        <div>
+            <a class="back-link" href="dashboard.html">← Back to dashboard</a>
+            <h1>Verify Your Identity</h1>
+            <p>Before you can take an exam, we confirm that you are the registered student.</p>
+        </div>
+    </div>
+
+    <div class="card status-card" id="statusCard">
+        <span class="badge neutral" id="statusBadge">Checking…</span>
+        <div>
+            <h2 id="statusTitle">Loading your verification status…</h2>
+            <p id="statusText"></p>
+        </div>
+    </div>
+
+    <form id="kycForm" hidden>
+        <div class="steps">
+
+            <div class="card">
+                <h3 class="step-title"><span class="step-num">1</span> Your ID card</h3>
+                <p class="hint">Upload a clear photo of your college or government ID card. Your face on the card must be visible.</p>
+
+                <label for="fullName">Full name (as printed on the ID)</label>
+                <input type="text" id="fullName" maxlength="100" required>
+
+                <label for="idNumber">ID number (optional)</label>
+                <input type="text" id="idNumber" maxlength="40">
+
+                <label for="idFile">Photo of the ID card</label>
+                <input type="file" id="idFile" accept="image/jpeg,image/png,image/webp" required>
+                <img id="idPreview" class="preview" alt="ID card preview" hidden style="margin-top:12px">
+            </div>
+
+            <div class="card">
+                <h3 class="step-title"><span class="step-num">2</span> Live selfie</h3>
+                <p class="hint">We record about 3 seconds of video. <strong>Blink 2 or 3 times</strong> while it records — this proves you are a live person, not a photo.</p>
+
+                <video id="camera" class="preview" autoplay muted playsinline hidden></video>
+                <img id="selfiePreview" class="preview" alt="Recorded selfie" hidden>
+                <div class="prompt" id="prompt"></div>
+
+                <div class="row">
+                    <button type="button" id="cameraBtn" class="btn-secondary">Turn on camera</button>
+                    <button type="button" id="recordBtn" disabled>Record selfie</button>
+                </div>
+                <p class="ok" id="selfieOk" hidden>✓ Selfie recorded. You can record again if you want.</p>
+            </div>
+
+        </div>
+
+        <div class="card">
+            <h3 class="step-title"><span class="step-num">3</span> Submit</h3>
+            <p class="hint">Your ID photo and selfie are only visible to administrators, and are used only to verify your identity.</p>
+            <button type="submit" id="submitBtn" disabled>Submit for verification</button>
+            <p class="error" id="error"></p>
+        </div>
+    </form>
+
+</main>
+
+<footer class="site-footer">
+    Exam Guard © 2026
+</footer>
+
+<script>
+    const els = {
+        badge: document.getElementById("statusBadge"),
+        title: document.getElementById("statusTitle"),
+        text: document.getElementById("statusText"),
+        form: document.getElementById("kycForm"),
+        fullName: document.getElementById("fullName"),
+        idNumber: document.getElementById("idNumber"),
+        idFile: document.getElementById("idFile"),
+        idPreview: document.getElementById("idPreview"),
+        camera: document.getElementById("camera"),
+        selfiePreview: document.getElementById("selfiePreview"),
+        prompt: document.getElementById("prompt"),
+        cameraBtn: document.getElementById("cameraBtn"),
+        recordBtn: document.getElementById("recordBtn"),
+        selfieOk: document.getElementById("selfieOk"),
+        submitBtn: document.getElementById("submitBtn"),
+        error: document.getElementById("error")
+    };
+
+    let frames = null;
+
+    function setStatus(badgeClass, badgeText, title, text) {
+        els.badge.className = "badge " + badgeClass;
+        els.badge.textContent = badgeText;
+        els.title.textContent = title;
+        els.text.textContent = text || "";
+    }
+
+    function updateSubmit() {
+        els.submitBtn.disabled = !(frames && els.idFile.files.length && els.fullName.value.trim().length >= 2);
+    }
+
+    async function loadStatus() {
+        try {
+            const data = await KycApi.status();
+            const sub = data.submission;
+            els.form.hidden = true;
+            if (data.status === "approved") {
+                setStatus("", "✓ Verified", "Your identity is verified",
+                    "You can take your assigned exams. Before each exam you will do a quick face check.");
+            } else if (data.status === "pending") {
+                setStatus("warning", "Pending review", "Waiting for an administrator",
+                    "We received your ID and selfie on " + (sub.submitted_at || "").slice(0, 16).replace("T", " ") +
+                    ". You will be able to take exams once an administrator approves it.");
+            } else {
+                if (data.status === "rejected") {
+                    setStatus("danger", "Rejected", "Your verification was not accepted",
+                        "Reason: " + (sub.review_note || "not given") + ". Please submit again.");
+                } else {
+                    setStatus("neutral", "Not verified", "Verify your identity to take exams",
+                        "It takes about a minute: upload your ID card and record a short selfie.");
+                }
+                els.form.hidden = false;
+                if (!els.fullName.value) {
+                    els.fullName.value = (sub && sub.full_name) || "";
+                }
+            }
+        } catch (e) {
+            setStatus("danger", "Error", "Could not load your verification status", e.message);
+        }
+    }
+
+    els.idFile.addEventListener("change", function () {
+        const file = els.idFile.files[0];
+        els.error.textContent = "";
+        if (file && file.size > 5 * 1024 * 1024) {
+            els.error.textContent = "The ID photo must be smaller than 5 MB.";
+            els.idFile.value = "";
+        }
+        if (els.idFile.files[0]) {
+            els.idPreview.src = URL.createObjectURL(els.idFile.files[0]);
+            els.idPreview.hidden = false;
+        } else {
+            els.idPreview.hidden = true;
+        }
+        updateSubmit();
+    });
+
+    els.fullName.addEventListener("input", updateSubmit);
+
+    els.cameraBtn.addEventListener("click", async function () {
+        els.error.textContent = "";
+        try {
+            els.camera.hidden = false;
+            els.selfiePreview.hidden = true;
+            await KycCamera.start(els.camera);
+            els.recordBtn.disabled = false;
+            els.cameraBtn.textContent = "Restart camera";
+            els.prompt.textContent = "Centre your face, then press Record selfie.";
+        } catch (e) {
+            els.camera.hidden = true;
+            els.error.textContent = "Camera access denied or unavailable. Please allow the camera and try again.";
+        }
+    });
+
+    els.recordBtn.addEventListener("click", async function () {
+        els.error.textContent = "";
+        els.recordBtn.disabled = true;
+        els.cameraBtn.disabled = true;
+        try {
+            frames = await KycCamera.recordWithPrompt(els.camera, function (t) { els.prompt.textContent = t; });
+            els.selfiePreview.src = URL.createObjectURL(frames[0]);
+            els.selfiePreview.hidden = false;
+            els.camera.hidden = true;
+            KycCamera.stop();
+            els.cameraBtn.textContent = "Record again";
+            els.prompt.textContent = "";
+            els.selfieOk.hidden = false;
+        } catch (e) {
+            els.error.textContent = e.message;
+        } finally {
+            els.cameraBtn.disabled = false;
+            updateSubmit();
+        }
+    });
+
+    els.form.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        els.error.textContent = "";
+        els.submitBtn.disabled = true;
+        els.submitBtn.textContent = "Checking liveness and your ID…";
+        try {
+            await KycApi.submit(els.fullName.value.trim(), els.idNumber.value.trim(),
+                els.idFile.files[0], frames);
+            frames = null;
+            await loadStatus();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        } catch (e) {
+            els.error.textContent = e.message;
+            if (/liveness|blink|face/i.test(e.message)) {
+                frames = null;
+                els.selfieOk.hidden = true;
+                els.selfiePreview.hidden = true;
+                els.error.textContent += " — please record the selfie again.";
+            }
+        } finally {
+            els.submitBtn.textContent = "Submit for verification";
+            updateSubmit();
+        }
+    });
+
+    window.addEventListener("beforeunload", function () { KycCamera.stop(); });
+
+    loadStatus();
+</script>
+
+</body>
+</html>

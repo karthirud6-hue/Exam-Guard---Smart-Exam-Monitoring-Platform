@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Exam Instructions | Exam Guard</title>
     <script src="auth.js"></script>
+    <script src="data-sync.js"></script>
     <script>requireRole("student");</script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -117,9 +118,11 @@
     <div class="stepper" aria-label="Exam progress">
         <span class="step active"><span class="step-num">1</span>Instructions</span>
         <span class="step-line"></span>
-        <span class="step"><span class="step-num">2</span>Webcam check</span>
+        <span class="step"><span class="step-num">2</span>Consent</span>
         <span class="step-line"></span>
-        <span class="step"><span class="step-num">3</span>Examination</span>
+        <span class="step"><span class="step-num">3</span>Webcam check</span>
+        <span class="step-line"></span>
+        <span class="step"><span class="step-num">4</span>Examination</span>
     </div>
 
     <div class="page-head">
@@ -167,9 +170,9 @@
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20z"/><path d="M12 10v4M12 17.5v.01"/></svg>
         <div>
             <strong>Important notice:</strong>
-            Your examination may use webcam monitoring and activity
-            tracking. Monitoring will only begin after the required
-            permissions and exam-start process are completed.
+            This examination uses webcam monitoring and browser activity
+            tracking. On the next step you will see exactly what is recorded
+            and be asked for your consent. Nothing is recorded before that.
         </div>
     </div>
 
@@ -186,7 +189,7 @@
         <button class="back" onclick="goBack()">← Back</button>
 
         <button id="startBtn" onclick="startExam()" disabled>
-            Continue to webcam check →
+            Continue to consent →
         </button>
     </div>
 
@@ -226,7 +229,7 @@
 
     function startExam() {
         if (agree.checked) {
-            window.location.href = "webcam.html";
+            window.location.href = "consent.html";
         }
     }
 

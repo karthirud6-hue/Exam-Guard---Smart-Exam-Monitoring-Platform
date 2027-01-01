@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Create Examination | Exam Guard</title>
     <script src="auth.js"></script>
+    <script src="data-sync.js"></script>
     <script>requireRole("examiner");</script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -108,6 +109,23 @@
                 </div>
             </div>
 
+            <div class="form-section">
+                <h3>Monitoring</h3>
+                <div class="form-grid">
+                    <div>
+                        <label for="maxWarnings">Warnings before auto-submit</label>
+                        <input type="number" id="maxWarnings" min="0" max="50" value="3" required>
+                    </div>
+                    <div class="span-2">
+                        <p style="margin: 16px 0 0; font-size: 13px; color: var(--muted);">
+                            When a student reaches this many monitoring warnings (tab switches, leaving full screen,
+                            copy/paste, face not visible for a few seconds…), their exam is submitted automatically
+                            with the answers given so far. Set to 0 to only log warnings.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
             <div class="form-actions">
                 <a class="btn btn-secondary" href="Examiner.html">Cancel</a>
                 <button type="submit">Create Examination</button>
@@ -129,13 +147,16 @@
         event.preventDefault();
 
         const exam = {
+            // Stable numeric id; the monitoring backend stores sessions by exam id
+            id: Date.now(),
             examName: document.getElementById("examName").value,
             subject: document.getElementById("subject").value,
             examDate: document.getElementById("examDate").value,
             startTime: document.getElementById("startTime").value,
             duration: document.getElementById("duration").value,
             totalMarks: document.getElementById("totalMarks").value,
-            totalQuestions: document.getElementById("totalQuestions").value
+            totalQuestions: document.getElementById("totalQuestions").value,
+            maxWarnings: Number(document.getElementById("maxWarnings").value)
         };
 
         let examinations = JSON.parse(

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Examiner Dashboard | Exam Guard</title>
     <script src="auth.js"></script>
+    <script src="data-sync.js"></script>
     <script>requireRole("examiner");</script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12,6 +13,166 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js"></script>
+
+    <style>
+        /* ---- Exam monitoring section ---- */
+        .section-head {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 8px 0 14px;
+        }
+
+        .section-head .section-title { margin: 0; }
+
+        .section-head a { font-size: 14px; font-weight: 600; }
+
+        .mon-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+        .mon-cards .stat h2 small {
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--muted);
+        }
+
+        .recent-card { margin-top: 18px; padding: 0; overflow: hidden; }
+
+        .recent-card .card-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 18px 20px 6px;
+        }
+
+        .recent-card table { min-width: 620px; }
+        .recent-card td.num, .recent-card th.num { text-align: right; font-variant-numeric: tabular-nums; }
+        .recent-card td .who { font-weight: 600; color: var(--text); }
+        .recent-card td small { display: block; color: var(--muted); font-size: 12px; }
+
+        .badge.st-active     { background: var(--primary-soft); color: var(--primary); }
+        .badge.st-completed  { background: var(--success-soft); color: var(--success); }
+        .badge.st-terminated { background: var(--danger-soft);  color: var(--danger); }
+
+        .mon-offline { margin: 16px 20px 20px; }
+
+        .analytics-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            margin-left: auto;
+        }
+
+        .analytics-controls label + select { margin-right: 8px; }
+
+        .analytics-controls label { color: var(--muted); font-size: 13px; }
+        .analytics-controls select {
+            max-width: 260px;
+            padding: 8px 12px;
+            border: 1px solid var(--border-strong);
+            border-radius: var(--radius-sm);
+            background: var(--surface);
+            color: var(--text);
+            font: inherit;
+        }
+
+        .analytics-status { margin: 8px 0 14px; color: var(--muted); }
+        .analytics-summary {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 14px;
+            margin: 14px 0;
+        }
+
+        .analytics-stat { padding: 15px 18px; }
+        .analytics-stat span { display: block; color: var(--muted); font-size: 13px; }
+        .analytics-stat strong { display: block; margin-top: 4px; font-size: 24px; }
+        .analytics-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+            margin: 16px 0;
+        }
+
+        .analytics-card { min-width: 0; padding: 20px; }
+        .analytics-card h3 { margin-bottom: 12px; }
+        .analytics-viz {
+            min-height: 190px;
+            padding: 14px;
+            overflow: auto;
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            background: var(--surface-2);
+        }
+
+        .score-chart {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-around;
+            gap: 10px;
+            min-height: 142px;
+        }
+
+        .score-bin { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 5px; }
+        .score-bin-count, .score-bin-label { font-size: 11px; color: var(--muted); }
+        .score-bin-track {
+            display: flex;
+            align-items: flex-end;
+            width: min(100%, 46px);
+            height: 94px;
+            border-radius: 6px 6px 0 0;
+            background: var(--track);
+        }
+
+        .score-bin-fill {
+            width: 100%;
+            min-height: 2px;
+            border-radius: 6px 6px 0 0;
+            background: var(--primary);
+        }
+
+        .heatmap-grid { display: grid; gap: 5px; align-items: center; min-width: 360px; }
+        .heatmap-label { overflow-wrap: anywhere; font-size: 10px; }
+        .heatmap-hour { text-align: center; font-size: 9px; color: var(--muted); }
+        .heatmap-cell { min-height: 23px; border: 1px solid var(--border); border-radius: 4px; }
+        .cluster-chart { display: block; width: 100%; min-width: 360px; height: auto; }
+        .cluster-summary { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+        .cluster-chip {
+            padding: 6px 9px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            background: var(--surface);
+            font-size: 12px;
+        }
+
+        .cohort-row { margin-bottom: 14px; }
+        .cohort-heading { display: flex; justify-content: space-between; gap: 8px; }
+        .cohort-heading small { color: var(--muted); }
+        .cohort-bar { display: flex; height: 18px; margin: 6px 0 4px; overflow: hidden; border-radius: 5px; }
+        .cohort-bar-segment { min-width: 0; }
+        .analytics-legend { color: var(--muted); font-size: 11px; }
+        .analytics-table-wrap { overflow-x: auto; }
+        .analytics-table { width: 100%; min-width: 640px; border-collapse: collapse; }
+        .analytics-table th, .analytics-table td { padding: 11px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+        .analytics-table th { color: var(--muted); font-size: 12px; }
+
+        @media (max-width: 1100px) {
+            .mon-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+
+        @media (max-width: 900px) {
+            .analytics-grid { grid-template-columns: 1fr; }
+        }
+
+        @media (max-width: 560px) {
+            .mon-cards { grid-template-columns: 1fr; }
+            .analytics-summary { grid-template-columns: 1fr; }
+            .section-head .analytics-controls { width: 100%; margin-left: 0; }
+        }
+    </style>
 </head>
 
 <body>
@@ -52,6 +213,18 @@
                 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17V8"/><path d="M18 17v-9"/></svg>
                 View Results
             </a>
+            <a href="ai-integrity-reports.html" class="nav-link">
+                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg>
+                AI Integrity Reports
+            </a>
+            <a href="ai-report-testing.html" class="nav-link">
+                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg>
+                Report Testing
+            </a>
+            <a href="monitoring.html" class="nav-link">
+                <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20z"/><path d="M12 10v4M12 17.5v.01"/></svg>
+                Monitoring Alerts
+            </a>
         </nav>
 
         <div class="sidebar-bottom">
@@ -75,7 +248,8 @@
         </div>
 
         <section class="welcome" id="overview">
-            <h1>Welcome back, Examiner</h1>
+            <h1 id="welcomeTitle">Welcome back, Examiner</h1>
+            <script>greetUser("welcomeTitle");</script>
             <p>Create examinations, manage questions and monitor student performance.</p>
         </section>
 
@@ -97,7 +271,7 @@
                     <div class="icon-chip violet"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg></div>
                     <div>
                         <h3>Total Students</h3>
-                        <h2>50</h2>
+                        <h2 id="totalStudents">00</h2>
                     </div>
                 </div>
 
@@ -113,9 +287,133 @@
 
         </section>
 
-        <section>
+        <section id="monitoring">
 
-            <h2 class="section-title">Examination Management</h2>
+            <div class="section-head">
+                <h2 class="section-title">Exam monitoring</h2>
+                <a href="monitoring.html">Open Monitoring Alerts →</a>
+            </div>
+
+            <div class="dashboard-cards mon-cards">
+
+                <div class="card stat">
+                    <div class="icon-chip"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+                    <div>
+                        <h3>Exams in progress</h3>
+                        <h2 id="monActive">—</h2>
+                    </div>
+                </div>
+
+                <div class="card stat">
+                    <div class="icon-chip amber"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20z"/><path d="M12 10v4M12 17.5v.01"/></svg></div>
+                    <div>
+                        <h3>Alerts to review</h3>
+                        <h2 id="monNew">—</h2>
+                    </div>
+                </div>
+
+                <div class="card stat">
+                    <div class="icon-chip violet"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div>
+                    <div>
+                        <h3>High-severity alerts</h3>
+                        <h2 id="monHigh">—</h2>
+                    </div>
+                </div>
+
+                <div class="card stat">
+                    <div class="icon-chip green"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m9 9 6 6M15 9l-6 6"/></svg></div>
+                    <div>
+                        <h3>Auto-submitted</h3>
+                        <h2 id="monTerminated">—</h2>
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="card recent-card">
+                <div class="card-top">
+                    <h3>Recent monitored attempts</h3>
+                    <a class="btn btn-secondary" id="reviewAlertsLink" href="monitoring.html#alerts">Review alerts</a>
+                </div>
+
+                <div class="table-container" style="border: none; border-radius: 0;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Student</th>
+                                <th>Examination</th>
+                                <th>Started</th>
+                                <th class="num">Warnings</th>
+                                <th class="num">Rule alerts</th>
+                                <th>Status</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="recentAttempts"></tbody>
+                    </table>
+                </div>
+
+                <p class="empty mon-offline" id="monEmpty" hidden></p>
+            </div>
+
+        </section>
+
+
+<section id="analytics" aria-labelledby="analyticsTitle">
+    <div class="section-head">
+        <h2 class="section-title" id="analyticsTitle">Data Science Analytics</h2>
+        <div class="analytics-controls">
+            <label for="analyticsStudentFilter">Student</label>
+            <select id="analyticsStudentFilter">
+                <option value="">All students</option>
+            </select>
+            <label for="analyticsExamFilter">Examination</label>
+            <select id="analyticsExamFilter">
+                <option value="">All examinations</option>
+            </select>
+        </div>
+    </div>
+    <p id="analyticsStatus" class="analytics-status" role="status" aria-live="polite">
+        Loading session analytics…
+    </p>
+    <div id="analyticsSummary" class="analytics-summary"></div>
+    <div class="analytics-grid">
+        <article class="card analytics-card">
+            <h3>Integrity score distribution</h3>
+            <div id="integrityDistribution" class="analytics-viz" aria-live="polite">
+                <p class="empty">Loading scored sessions…</p>
+            </div>
+        </article>
+        <article class="card analytics-card">
+            <h3>Overall risk distribution</h3>
+            <div id="riskDistribution" class="analytics-viz" aria-live="polite">
+                <p class="empty">Loading risk classifications…</p>
+            </div>
+        </article>
+        <article class="card analytics-card">
+            <h3>Event frequency by time (UTC)</h3>
+            <div id="eventHeatmap" class="analytics-viz" aria-live="polite">
+                <p class="empty">Loading event activity…</p>
+            </div>
+        </article>
+        <article class="card analytics-card">
+            <h3>Session similarity (K-Means)</h3>
+            <div id="sessionClustering" class="analytics-viz" aria-live="polite">
+                <p class="empty">Loading session clusters…</p>
+            </div>
+        </article>
+        <article class="card analytics-card">
+            <h3>Cohort risk by examination</h3>
+            <div id="cohortRisk" class="analytics-viz" aria-live="polite">
+                <p class="empty">Loading cohort data…</p>
+            </div>
+        </article>
+    </div>
+
+</section>
+
+<section>
+    <h2 class="section-title">Examination Management</h2>
 
             <div class="management-cards">
 
@@ -183,6 +481,29 @@
 
             </div>
 
+            <div class="card analytics-card" style="margin-top:20px;">
+                <h3>Detailed Integrity Scoring Results</h3>
+                <p class="card-sub">Session-wise scores are decision-support indicators and require human review.</p>
+                <div class="analytics-table-wrap">
+                    <table class="analytics-table">
+                        <thead>
+                            <tr>
+                                <th>Session</th>
+                                <th>Student</th>
+                                <th>Examination</th>
+                                <th>Integrity score</th>
+                                <th>Risk level</th>
+                                <th>Face observations</th>
+                                <th>Warnings</th>
+                            </tr>
+                        </thead>
+                        <tbody id="integrityResultsBody">
+                            <tr><td colspan="6">Waiting for analytics data…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
         </section>
 
         <footer class="site-footer">
@@ -203,6 +524,15 @@
     document.getElementById("totalExaminations").innerText =
         String(examinations.length).padStart(2, "0");
 
+    // Total Students: registered student accounts (data-sync.js loads them
+    // from the server), so the number grows as students register
+    const registeredStudents = JSON.parse(
+        localStorage.getItem("studentUsers") || "[]"
+    ).filter(student => student && student.registered);
+
+    document.getElementById("totalStudents").innerText =
+        String(registeredStudents.length).padStart(2, "0");
+
     // Examinations Completed
     const examResults = JSON.parse(
         localStorage.getItem("examResults") || "[]"
@@ -215,11 +545,126 @@
     document.getElementById("examinationsCompleted").innerText =
         String(completedCount).padStart(2, "0");
 
+    // Count finished exam sessions from the server: submitted normally
+    // ("completed") or auto-submitted at the warning limit ("terminated").
+    // Covers every student and every exam ever taken.
+    fetch(API_BASE + "/monitoring/sessions", {
+        headers: { "Authorization": "Bearer " + getToken() }
+    })
+        .then(response => response.ok ? response.json() : null)
+        .then(sessions => {
+            if (!Array.isArray(sessions)) return;
+            const finished = sessions.filter(
+                session => session.status === "completed" || session.status === "terminated"
+            ).length;
+            document.getElementById("examinationsCompleted").innerText =
+                String(finished).padStart(2, "0");
+        })
+        .catch(() => { /* keep the count above */ });
+
 </script>
 
 <script src="charts.js"></script>
 <script>
     ExamCharts.mountPerformance("examResults");
 </script>
+
+<script src="monitoring.js"></script>
+<script>
+    // ---- Exam monitoring: live counts + latest attempts (from the backend) ----
+
+    const STATUS_TEXT = { active: "In progress", completed: "Completed", terminated: "Auto-submitted" };
+
+    function setText(id, value) {
+        document.getElementById(id).textContent = value;
+    }
+
+    function shortDate(iso) {
+        if (!iso) return "—";
+        const d = new Date(iso);
+        return d.toLocaleDateString([], { day: "numeric", month: "short" }) + " · " +
+            d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+    }
+
+    function cell(text, className) {
+        const td = document.createElement("td");
+        if (className) td.className = className;
+        td.textContent = text;
+        return td;
+    }
+
+    async function loadMonitoring() {
+        const summary = await ExamMonitor.loadSummary();
+        const empty = document.getElementById("monEmpty");
+        const body = document.getElementById("recentAttempts");
+
+        if (!summary) {
+            ["monActive", "monNew", "monHigh", "monTerminated"].forEach(function (id) { setText(id, "—"); });
+            body.innerHTML = "";
+            empty.hidden = false;
+            empty.textContent = "The monitoring server is not reachable. Start the backend to see live exam monitoring.";
+            return;
+        }
+
+        setText("monActive", summary.active_sessions);
+        setText("monNew", summary.new_alerts);
+        setText("monHigh", summary.high_severity_alerts);
+        setText("monTerminated", summary.terminated_sessions);
+
+        const link = document.getElementById("reviewAlertsLink");
+        link.textContent = summary.new_alerts ? "Review " + summary.new_alerts + " new alert" + (summary.new_alerts === 1 ? "" : "s") : "Review alerts";
+
+        const result = await ExamMonitor.loadSessions();
+        const sessions = (result.source === "server" ? result.sessions : [])
+            .filter(function (s) { return s.started_at; })
+            .slice(0, 5);   // newest first from the server
+
+        body.innerHTML = "";
+        empty.hidden = sessions.length > 0;
+        empty.textContent = "No monitored exam attempts yet.";
+
+        sessions.forEach(function (s) {
+            const tr = document.createElement("tr");
+
+            const who = document.createElement("td");
+            const name = document.createElement("span");
+            name.className = "who";
+            name.textContent = s.student || "Student";
+            who.appendChild(name);
+
+            const warnings = s.warning_count != null
+                ? s.warning_count + (s.max_warnings ? " / " + s.max_warnings : "")
+                : "—";
+
+            const status = document.createElement("td");
+            const badge = document.createElement("span");
+            badge.className = "badge st-" + s.status;
+            badge.textContent = STATUS_TEXT[s.status] || s.status;
+            status.appendChild(badge);
+
+            const action = document.createElement("td");
+            const view = document.createElement("a");
+            view.href = "monitoring.html#session=" + encodeURIComponent(s.session_id);
+            view.textContent = "View timeline";
+            action.appendChild(view);
+
+            tr.append(
+                who,
+                cell(s.exam_name),
+                cell(shortDate(s.started_at)),
+                cell(warnings, "num"),
+                cell(s.alert_count != null ? s.alert_count : "—", "num"),
+                status,
+                action
+            );
+            body.appendChild(tr);
+        });
+    }
+
+    loadMonitoring();
+    setInterval(loadMonitoring, 20000);   // keep it current while exams run
+</script>
+
+<script src="p2-analytics.js"></script>
 </body>
 </html>
