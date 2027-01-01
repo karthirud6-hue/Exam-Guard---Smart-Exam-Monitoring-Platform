@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitoring Alerts | Exam Guard</title>
+    <script src="auth.js"></script>
+    <script src="data-sync.js"></script>
+    <script>requireRole("examiner", "admin");</script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js"></script>
+
+    <style>
+        .dashboard-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 24px; }
+        .dashboard-cards .card + .card { margin-top: 0; }
+        .stat h2.small { font-size: 17px; line-height: 1.3; }
+
+        .filters {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: end;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .filters label {
+            display: grid;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--muted);
+            margin: 0;
+        }
+
+        .filters input,
+        .filters select { min-width: 180px; }
+
+        .source-note {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-left: auto;
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        .mon-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+            gap: 20px;
+            align-items: start;
+        }
+
+        .mon-layout .card + .card { margin-top: 0; }
+
+        table { min-width: 640px; }
+
+        tbody tr { cursor: pointer; }
+        tbody tr.selected td { background: var(--primary-soft); }
+        tbody tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+        td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+        td.when { white-space: nowrap; font-variant-numeric: tabular-nums; }
+        th, td { padding-left: 14px; padding-right: 14px; }
+        th:last-child, td:last-child { white-space: nowrap; padding-right: 18px; }
+        td .student { font-weight: 600; color: var(--text); }
+        td small { display: block; color: var(--muted); font-size: 12px; }
+
+        .detail {
+            position: sticky;
+            top: 84px;
+        }
+
+        .detail-head h3 { font-size: 16px; margin: 0; }
+        .detail-head p { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+
+        .detail-summary {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin: 14px 0;
+            padding-bottom: 14px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .detail-body {
+            max-height: 60vh;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+
+        .toggle-info {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin: 0 0 8px;
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        .toggle-info input { margin: 0; }
+
+        .disclaimer {
+            margin-top: 14px;
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        /* ---- Tabs ---- */
+        .tabs {
+            display: flex;
+            gap: 4px;
+            margin-bottom: 22px;
+            border-bottom: 1px solid var(--border);
+            overflow-x: auto;
+        }
+
+        .tab {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 14px;
+            margin-bottom: -1px;
+            background: transparent;
+            color: var(--muted);
+            border: 0;
+            border-bottom: 2px solid transparent;
+            border-radius: 0;
+            box-shadow: none;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .tab:hover { background: transparent; color: var(--text); }
+
+        .tab[aria-selected="true"] {
+            color: var(--text);
+            border-bottom-color: var(--primary);
+        }
+
+        .tab-count {
+            min-width: 22px;
+            padding: 1px 7px;
+            border-radius: 999px;
+            background: var(--danger-soft);
+            color: var(--danger);
+            font-size: 12px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .tab-count:empty { display: none; }
+
+        /* ---- Rule alerts inbox ---- */
+        .alert-list { list-style: none; margin: 0; padding: 0; }
+
+        .alert-item {
+            display: grid;
+            grid-template-columns: 10px minmax(0, 1fr) auto auto;
+            gap: 14px;
+            align-items: center;
+            margin: 0;
+            padding: 14px 18px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .alert-item:last-child { border-bottom: 0; }
+        .alert-item.is-done .alert-main strong { color: var(--text-2); font-weight: 500; }
+
+        .alert-main strong { display: block; font-size: 14px; color: var(--text); }
+        .alert-main small  { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+        .alert-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+        .alert-actions button { padding: 7px 12px; font-size: 13px; }
+
+        .badge.st-new       { background: var(--primary-soft); color: var(--primary); }
+        .badge.st-reviewed  { background: var(--success-soft); color: var(--success); }
+        .badge.st-dismissed { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+
+        .inbox-note { margin: 16px; }
+
+        @media (max-width: 760px) {
+            .alert-item { grid-template-columns: 10px minmax(0, 1fr); }
+            .alert-item .badge,
+            .alert-actions { grid-column: 2; justify-content: flex-start; justify-self: start; }
+        }
+
+        @media (max-width: 1100px) {
+            .dashboard-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .mon-layout { grid-template-columns: minmax(0, 1fr); }
+            .detail { position: static; }
+        }
+
+        @media (max-width: 560px) {
+            .dashboard-cards { grid-template-columns: 1fr; }
+            .filters input, .filters select { min-width: 0; width: 100%; }
+            .filters label { flex: 1 1 100%; }
+            .source-note { margin-left: 0; }
+        }
+    </style>
+</head>
+
+<body>
+
+<header class="appbar">
+    <div class="appbar-inner">
+        <div class="brand">
+            <span class="brand-mark"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8.5 8 9 4.5-.5 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <span class="brand-name">Exam Guard</span>
+        </div>
+        <span class="appbar-tag"><span class="live-dot"></span><span>Monitoring alerts</span></span>
+    </div>
+</header>
+
+<main class="page">
+
+    <div class="page-head">
+        <div>
+            <a class="back-link" href="#" onclick="window.location.href = ROLE_HOME[getRole()]; return false;">← Back to dashboard</a>
+            <h1>Monitoring Alerts</h1>
+            <p>Face, eye and browser activity events for every exam attempt. Select an attempt to see its timeline.</p>
+        </div>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="Monitoring views">
+        <button class="tab" role="tab" id="tabAttempts" aria-controls="panelAttempts" aria-selected="true" data-tab="attempts">Exam attempts</button>
+        <button class="tab" role="tab" id="tabAlerts" aria-controls="panelAlerts" aria-selected="false" data-tab="alerts">Rule alerts <span class="tab-count" id="newAlertCount" aria-label="new alerts"></span></button>
+        <button class="tab" role="tab" id="tabEvidence" aria-controls="panelEvidence" aria-selected="false" data-tab="evidence">Screenshot evidence</button>
+    </div>
+
+    <div id="panelAttempts" role="tabpanel" aria-labelledby="tabAttempts">
+
+    <div class="dashboard-cards">
+        <div class="card stat">
+            <span class="icon-chip"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>
+            <div><h3>Exam attempts</h3><h2 id="statSessions">0</h2></div>
+        </div>
+        <div class="card stat">
+            <span class="icon-chip amber"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20z"/><path d="M12 10v4M12 17.5v.01"/></svg></span>
+            <div><h3>Need review</h3><h2 id="statFlagged">0</h2></div>
+        </div>
+        <div class="card stat">
+            <span class="icon-chip violet"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
+            <div><h3>Events logged</h3><h2 id="statEvents">0</h2></div>
+        </div>
+        <div class="card stat">
+            <span class="icon-chip green"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-5"/><path d="M13 17V8"/><path d="M18 17v-9"/></svg></span>
+            <div><h3>Most frequent</h3><h2 id="statTop" class="small">—</h2></div>
+        </div>
+    </div>
+
+    <div class="filters">
+        <label>Student
+            <input type="search" id="fStudent" placeholder="Search by name">
+        </label>
+        <label>Examination
+            <select id="fExam"><option value="">All examinations</option></select>
+        </label>
+        <label>Review level
+            <select id="fRisk">
+                <option value="">All levels</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+                <option value="clean">No alerts</option>
+            </select>
+        </label>
+        <span class="source-note"><span class="badge neutral" id="sourceBadge">Loading…</span></span>
+    </div>
+
+    <div class="mon-layout">
+
+        <div class="card" style="padding: 0; overflow: hidden;">
+            <div class="table-container" style="border: none; border-radius: 0;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Student</th>
+                            <th>Examination</th>
+                            <th>Started</th>
+                            <th class="num">Flagged events</th>
+                            <th>Review level</th>
+                        </tr>
+                    </thead>
+                    <tbody id="sessionsBody"></tbody>
+                </table>
+            </div>
+            <p id="emptyMessage" class="empty" style="margin: 16px;">No monitored exam attempts yet.</p>
+        </div>
+
+        <aside class="card detail" id="detail" aria-live="polite">
+            <p class="empty" id="detailEmpty">Select an exam attempt to see its event timeline.</p>
+            <div id="detailContent" hidden>
+                <div class="detail-head">
+                    <h3 id="dTitle"></h3>
+                    <p id="dMeta"></p>
+                    <a class="btn btn-secondary" id="dReportLink" href="ai-integrity-reports.html">Open AI report status</a>
+                </div>
+                <div class="detail-summary" id="dSummary"></div>
+                <label class="toggle-info"><input type="checkbox" id="showInfo"> Show routine events (exam start, returns, stream status)</label>
+                <div class="detail-body">
+                    <ul class="timeline" id="dTimeline"></ul>
+                </div>
+                <p class="disclaimer">Review levels are indicative. An alert is a prompt to review the attempt, not proof of misconduct.</p>
+            </div>
+        </aside>
+
+    </div>
+
+    </div>
+
+    <!-- Rule-engine alerts: review inbox -->
+    <div id="panelAlerts" role="tabpanel" aria-labelledby="tabAlerts" hidden>
+
+        <div class="filters">
+            <label>Status
+                <select id="aStatus">
+                    <option value="new" selected>New</option>
+                    <option value="reviewed">Reviewed</option>
+                    <option value="dismissed">Dismissed</option>
+                    <option value="">All statuses</option>
+                </select>
+            </label>
+            <label>Severity
+                <select id="aSeverity">
+                    <option value="">All severities</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                </select>
+            </label>
+            <span class="source-note" id="aSummary"></span>
+        </div>
+
+        <div class="card" style="padding: 0; overflow: hidden;">
+            <ul class="alert-list" id="alertList" aria-live="polite"></ul>
+            <p class="empty inbox-note" id="alertEmpty" hidden></p>
+        </div>
+
+        <p class="disclaimer">Alerts are raised by the server's rule engine when a threshold is crossed (for example face absent for more than 5 seconds, or a 3rd tab switch). Reviewing an alert records that a person has looked at it.</p>
+
+    </div>
+
+    <div id="panelEvidence" role="tabpanel" aria-labelledby="tabEvidence" hidden>
+        <div class="filters">
+            <label for="evidenceSession">Exam attempt
+                <select id="evidenceSession">
+                    <option value="">Select an exam attempt</option>
+                </select>
+            </label>
+            <span class="source-note"><span class="badge neutral" id="evidenceStatus">Select an attempt</span></span>
+        </div>
+
+        <section class="card evidence-card" aria-live="polite">
+            <div class="evidence-preview" id="evidencePreview">
+                <svg class="i" id="evidencePlaceholder" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>
+                <img id="evidenceImage" alt="Selected session screenshot evidence" hidden>
+            </div>
+            <div>
+                <h2 id="evidenceTitle">Screenshot evidence</h2>
+                <p id="evidenceMessage">Choose an attempt to review its evidence status.</p>
+                <div class="button-row evidence-actions">
+                    <a id="evidenceDownload" class="btn btn-secondary" hidden download>Download selected screenshot</a>
+                </div>
+            </div>
+        </section>
+        <section class="card">
+            <h2 class="report-section-title">Upload screenshot evidence</h2>
+            <p class="disclaimer">Event screenshots are captured automatically when the student has looked away or their face is absent for the warning threshold. You can also upload an existing JPG, PNG, or WebP image (up to 5 MB).</p>
+            <form id="evidenceUploadForm" class="evidence-upload">
+                <label for="evidenceFile">Screenshot file</label>
+                <input id="evidenceFile" name="file" type="file" accept="image/jpeg,image/png,image/webp" required disabled>
+                <button id="evidenceUploadButton" type="submit" disabled>Upload screenshot</button>
+            </form>
+            <p id="evidenceUploadStatus" class="analytics-status" role="status" aria-live="polite"></p>
+        </section>
+        <section class="card">
+            <h2 class="report-section-title">Stored screenshots</h2>
+            <ul id="evidenceList" class="evidence-list" aria-live="polite"></ul>
+            <p id="evidenceEmpty" class="empty">Select an exam attempt to check for stored screenshots.</p>
+        </section>
+    </div>
+
+</main>
+
+<footer class="site-footer">
+    Exam Guard © 2026
+</footer>
+
+<script src="monitoring.js"></script>
+<script>
+
+    const M = ExamMonitor;
+    const LEVEL_LABEL = { high: "High", medium: "Medium", low: "Low", clean: "No alerts" };
+
+    let allSessions = [];      // [{ session, events, alerts, risk }]
+    let selectedId = null;
+
+    function fmtTime(iso) {
+        if (!iso) return "—";
+        const d = new Date(iso);
+        return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+    }
+
+    function fmtDate(iso) {
+        if (!iso) return "—";
+        const d = new Date(iso);
+        return d.toLocaleDateString([], { day: "numeric", month: "short" }) + " · " +
+            d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+    }
+
+    function fmtDuration(ms) {
+        if (ms == null || isNaN(ms)) return "";
+        const s = Math.round(ms / 1000);
+        if (s < 60) return s + " s";
+        const m = Math.floor(s / 60);
+        return m + " min " + (s % 60) + " s";
+    }
+
+    function isAlert(ev) {
+        return M.severityOf(ev) !== "info";
+    }
+
+    function badge(level, text) {
+        const b = document.createElement("span");
+        b.className = "badge sev-" + level;
+        b.textContent = text || LEVEL_LABEL[level] || level;
+        return b;
+    }
+
+    function detailText(ev) {
+        const d = ev.details || {};
+        const parts = [];
+        if (d.duration_ms != null) parts.push("lasted " + fmtDuration(d.duration_ms));
+        if (d.away_ms != null) parts.push("away for " + fmtDuration(d.away_ms));
+        if (d.idle_ms != null) parts.push("idle for " + fmtDuration(d.idle_ms));
+        if (d.key) parts.push(d.key);
+        if (d.peak_angle_degrees != null) parts.push("up to " + Math.round(Math.abs(d.peak_angle_degrees)) + "°");
+        if (d.reason && ev.type !== "exam_terminated") parts.push(String(d.reason).replace(/_/g, " "));
+        if (ev.type === "exam_submitted" && d.percentage != null) {
+            parts.push("score " + d.score + "/" + d.total_questions + " (" + d.percentage + "%)" +
+                (d.auto_submit ? ", auto-submitted" : ""));
+        }
+        if (d.message) parts.push(d.message);
+        if (ev.type === "alert" && d.status) {
+            parts.push({ new: "not reviewed yet", reviewed: "reviewed", dismissed: "dismissed" }[d.status] || d.status);
+        }
+        if (ev.type === "exam_terminated") {
+            parts.push(d.warnings + " of " + d.limit + " warnings" +
+                (d.last_warning ? " · last: " + d.last_warning : ""));
+        }
+        return parts.join(" · ");
+    }
+
+    async function load() {
+        const result = await M.loadSessions();
+
+        const badgeEl = document.getElementById("sourceBadge");
+        badgeEl.textContent = result.source === "server"
+            ? "Source: server"
+            : "Source: this browser (server API not live yet)";
+        badgeEl.className = "badge " + (result.source === "server" ? "sev-clean" : "neutral");
+
+        // Local mode reads every event in one pass; server mode asks per attempt.
+        let localEvents = null;
+        if (result.source === "local") localEvents = M.loadAllLocalEvents();
+
+        const rows = await Promise.all(result.sessions.map(async function (s) {
+            const events = localEvents
+                ? localEvents.filter(function (e) { return e.session_id === s.session_id; })
+                : await M.loadEvents(s.session_id);
+            events.sort(function (a, b) { return a.timestamp < b.timestamp ? -1 : 1; });
+            const alerts = events.filter(isAlert);
+            return { session: s, events: events, alerts: alerts, risk: M.riskOf(alerts) };
+        }));
+
+        // Attempts that never got past consent are not exams; keep declined ones visible.
+        allSessions = rows
+            .filter(function (r) { return r.session.started_at || r.session.consent === false; })
+            .sort(function (a, b) {
+                const ta = a.session.started_at || a.session.created_at || "";
+                const tb = b.session.started_at || b.session.created_at || "";
+                return ta < tb ? 1 : -1;
+            });
+
+        renderEvidenceSessionOptions();
+        fillExamFilter();
+        renderStats();
+        renderTable();
+        // Opened from the dashboard with monitoring.html#session=ID
+        if (pendingSession !== null) {
+            const target = allSessions.find(function (r) {
+                return String(r.session.session_id) === pendingSession;
+            });
+            pendingSession = null;
+            if (target) {
+                selectedId = target.session.session_id;
+                renderTable();
+                document.getElementById("detail").scrollIntoView({ block: "start" });
+            }
+        }
+
+        if (selectedId) renderDetail(selectedId);
+
+        await refreshAlerts();
+    }
+
+
+    // ================= Rule alerts inbox =================
+
+    const STATUS_LABEL = { new: "New", reviewed: "Reviewed", dismissed: "Dismissed" };
+    const RULE_LABEL = {
+        face_absent: "Face absent too long",
+        multiple_faces: "Multiple people in view",
+        looking_away: "Looked away repeatedly",
+        head_tilt: "Head kept tilted",
+        tab_switch: "Too many tab switches",
+        window_blur: "Left the window repeatedly",
+        fullscreen_exit: "Left full screen repeatedly",
+        clipboard: "Repeated copy/paste",
+        camera_off: "Camera stopped",
+        warning_limit: "Warning limit reached"
+    };
+
+    let allAlerts = null;          // null = backend not available
+    const busyAlerts = new Set();  // alert ids with a status change in flight
+
+    async function refreshAlerts() {
+        allAlerts = await M.loadAlerts();
+        renderAlerts();
+    }
+
+    function sessionInfo(sessionId) {
+        const r = allSessions.find(function (x) { return x.session.session_id === sessionId; });
+        return r ? r.session : null;
+    }
+
+    function renderAlerts() {
+        const list = document.getElementById("alertList");
+        const empty = document.getElementById("alertEmpty");
+        const summary = document.getElementById("aSummary");
+        const count = document.getElementById("newAlertCount");
+        list.innerHTML = "";
+
+        if (allAlerts === null) {
+            count.textContent = "";
+            summary.textContent = "";
+            empty.hidden = false;
+            empty.textContent = "Rule alerts come from the server's rule engine. Start the backend to review them.";
+            return;
+        }
+
+        const fresh = allAlerts.filter(function (a) { return a.status === "new"; }).length;
+        count.textContent = fresh ? String(fresh) : "";
+        summary.textContent = fresh + " new · " + allAlerts.length + " total";
+
+        const status = document.getElementById("aStatus").value;
+        const severity = document.getElementById("aSeverity").value;
+        const shown = allAlerts.filter(function (a) {
+            return (!status || a.status === status) && (!severity || a.severity === severity);
+        });
+
+        empty.hidden = shown.length > 0;
+        empty.textContent = allAlerts.length === 0
+            ? "No rule alerts yet."
+            : status === "new"
+                ? "All caught up: no new alerts."
+                : "No alerts match these filters.";
+
+        shown.forEach(function (a) { list.appendChild(alertItem(a)); });
+    }
+
+    function alertItem(a) {
+        const li = document.createElement("li");
+        li.className = "alert-item" + (a.status === "new" ? "" : " is-done");
+
+        const dot = document.createElement("span");
+        dot.className = "sev-dot " + a.severity;
+        dot.title = a.severity + " severity";
+
+        const main = document.createElement("div");
+        main.className = "alert-main";
+        const strong = document.createElement("strong");
+        strong.textContent = a.message;
+        const small = document.createElement("small");
+        const s = sessionInfo(a.session_id);
+        small.textContent = [
+            s ? s.student : "Session #" + a.session_id,
+            s ? s.exam_name : null,
+            fmtDate(a.created_at),
+            RULE_LABEL[a.rule] || a.rule
+        ].filter(Boolean).join(" · ");
+        main.append(strong, small);
+
+        const statusBadge = document.createElement("span");
+        statusBadge.className = "badge st-" + a.status;
+        statusBadge.textContent = STATUS_LABEL[a.status] || a.status;
+
+        const actions = document.createElement("div");
+        actions.className = "alert-actions";
+        const busy = busyAlerts.has(a.id);
+
+        if (a.status === "new") {
+            actions.appendChild(actionButton("Mark reviewed", "", busy, function () { changeStatus(a, "reviewed"); }));
+            actions.appendChild(actionButton("Dismiss", "btn-secondary", busy, function () { changeStatus(a, "dismissed"); }));
+        } else {
+            actions.appendChild(actionButton("Reopen", "btn-secondary", busy, function () { changeStatus(a, "new"); }));
+        }
+        actions.appendChild(actionButton("View attempt", "btn-secondary", false, function () { openAttempt(a.session_id); }));
+
+        li.append(dot, main, statusBadge, actions);
+        return li;
+    }
+
+    function actionButton(label, cls, disabled, onClick) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = label;
+        if (cls) b.className = cls;
+        b.disabled = disabled;
+        b.addEventListener("click", onClick);
+        return b;
+    }
+
+    async function changeStatus(alert, status) {
+        busyAlerts.add(alert.id);
+        renderAlerts();
+
+        const ok = await M.setAlertStatus(alert.id, status);
+        busyAlerts.delete(alert.id);
+
+        if (ok) {
+            alert.status = status;
+            M.toast(status === "new" ? "Alert reopened." : "Alert marked " + STATUS_LABEL[status].toLowerCase() + ".", "info");
+            // Refresh the attempt timelines in the background (they show alert status too)
+            load();
+        } else {
+            M.toast("Could not update the alert. Check that the backend is running.", "high");
+        }
+        renderAlerts();
+    }
+
+    function openAttempt(sessionId) {
+        showTab("attempts");
+        document.getElementById("fStudent").value = "";
+        document.getElementById("fExam").value = "";
+        document.getElementById("fRisk").value = "";
+        selectedId = sessionId;
+        renderTable();
+        renderDetail(sessionId);
+        document.getElementById("detail").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    ["aStatus", "aSeverity"].forEach(function (id) {
+        document.getElementById(id).addEventListener("change", renderAlerts);
+    });
+
+
+    // ================= Tabs =================
+
+    function showTab(name) {
+        document.querySelectorAll(".tab").forEach(function (t) {
+            const on = t.dataset.tab === name;
+            t.setAttribute("aria-selected", on ? "true" : "false");
+            t.tabIndex = on ? 0 : -1;
+        });
+        document.getElementById("panelAttempts").hidden = name !== "attempts";
+        document.getElementById("panelAlerts").hidden = name !== "alerts";
+        document.getElementById("panelEvidence").hidden = name !== "evidence";
+        if (location.hash !== "#" + name) history.replaceState(null, "", "#" + name);
+    }
+
+    document.querySelectorAll(".tab").forEach(function (t) {
+        t.addEventListener("click", function () { showTab(t.dataset.tab); });
+        t.addEventListener("keydown", function (e) {
+            if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+            const tabs = Array.from(document.querySelectorAll(".tab"));
+            const index = tabs.indexOf(t);
+            const offset = e.key === "ArrowRight" ? 1 : -1;
+            const next = tabs[(index + offset + tabs.length) % tabs.length].dataset.tab;
+            showTab(next);
+            document.querySelector('.tab[data-tab="' + next + '"]').focus();
+        });
+    });
+
+    // Open the inbox directly with monitoring.html#alerts,
+    // or one attempt's timeline with monitoring.html#session=ID
+    const sessionLink = /^#session=(.+)$/.exec(location.hash);
+    let pendingSession = sessionLink ? decodeURIComponent(sessionLink[1]) : null;
+    showTab(location.hash === "#alerts" || location.hash === "#evidence" ? location.hash.slice(1) : "attempts");
+
+    function renderEvidenceSessionOptions() {
+        const select = document.getElementById("evidenceSession");
+        const selected = select.value;
+        select.replaceChildren(new Option("Select an exam attempt", ""));
+        allSessions.forEach(function (row) {
+            const session = row.session;
+            const option = new Option(
+                (session.student || "Student") + " · " + (session.exam_name || "Examination") +
+                    " · " + fmtDate(session.started_at || session.created_at),
+                String(session.session_id)
+            );
+            select.appendChild(option);
+        });
+        if (allSessions.some(function (row) { return String(row.session.session_id) === selected; })) {
+            select.value = selected;
+        }
+        updateEvidenceMessage();
+    }
+
+    let evidenceLoadId = 0;
+    let evidenceObjectUrl = null;
+
+    function clearEvidencePreview() {
+        const image = document.getElementById("evidenceImage");
+        const download = document.getElementById("evidenceDownload");
+        document.getElementById("evidencePlaceholder").hidden = false;
+        if (evidenceObjectUrl) {
+            URL.revokeObjectURL(evidenceObjectUrl);
+            evidenceObjectUrl = null;
+        }
+        image.removeAttribute("src");
+        image.hidden = true;
+        download.removeAttribute("href");
+        download.hidden = true;
+    }
+
+    function evidenceHeaders() {
+        return { Authorization: "Bearer " + getToken() };
+    }
+
+    async function loadEvidence(sessionId) {
+        const requestId = ++evidenceLoadId;
+        const list = document.getElementById("evidenceList");
+        const empty = document.getElementById("evidenceEmpty");
+        const status = document.getElementById("evidenceStatus");
+        list.replaceChildren();
+        clearEvidencePreview();
+
+        if (!sessionId) {
+            status.textContent = "Select an attempt";
+            empty.hidden = false;
+            empty.textContent = "Select an exam attempt to check for stored screenshots.";
+            document.getElementById("evidenceFile").disabled = true;
+            document.getElementById("evidenceUploadButton").disabled = true;
+            return;
+        }
+
+        document.getElementById("evidenceFile").disabled = false;
+        document.getElementById("evidenceUploadButton").disabled = false;
+        status.textContent = "Loading evidence…";
+        empty.hidden = false;
+        empty.textContent = "Loading stored screenshots…";
+
+        try {
+            const response = await fetch(
+                API_BASE + "/evidence/" + encodeURIComponent(sessionId),
+                { headers: evidenceHeaders() }
+            );
+            const data = await response.json().catch(function () { return {}; });
+            if (!response.ok) {
+                throw new Error(data.detail || "Could not load screenshot evidence.");
+            }
+            if (requestId !== evidenceLoadId) return;
+
+            const items = Array.isArray(data.evidence) ? data.evidence : [];
+            status.textContent = items.length
+                ? items.length + (items.length === 1 ? " screenshot" : " screenshots")
+                : "No screenshots";
+            empty.hidden = items.length > 0;
+            empty.textContent = "No screenshots have been uploaded for this attempt.";
+
+            items.forEach(function (item) {
+                const row = document.createElement("li");
+                row.className = "evidence-list-item";
+                const details = document.createElement("div");
+                const name = document.createElement("strong");
+                const eventLabel = {
+                    face_absent: "Face absent",
+                    looking_away: "Looking away"
+                }[item.event_type];
+                name.textContent = (eventLabel ? "Auto-captured · " + eventLabel + " · " : "") +
+                    (item.original_filename || "Screenshot");
+                const time = document.createElement("small");
+                const uploadedText = item.uploaded_at
+                    ? new Date(item.uploaded_at.replace(" ", "T") + "Z").toLocaleString()
+                    : "Upload time unavailable";
+                const expiryText = item.expires_at
+                    ? " · Expires " + new Date(item.expires_at).toLocaleString()
+                    : "";
+                time.textContent = uploadedText + expiryText;
+                details.append(name, time);
+
+                const previewButton = document.createElement("button");
+                previewButton.type = "button";
+                previewButton.className = "btn btn-secondary";
+                previewButton.textContent = "Preview";
+                previewButton.addEventListener("click", function () {
+                    previewEvidence(item, previewButton);
+                });
+                row.append(details, previewButton);
+                list.appendChild(row);
+            });
+        } catch (error) {
+            if (requestId !== evidenceLoadId) return;
+            status.textContent = "Could not load evidence";
+            empty.hidden = false;
+            empty.textContent = error.message || "Could not load screenshot evidence. Check the backend connection and your access.";
+        }
+    }
+
+    async function previewEvidence(item, button) {
+        button.disabled = true;
+        button.textContent = "Loading…";
+        try {
+            const response = await fetch(
+                API_BASE + "/evidence/file/" + encodeURIComponent(item.id),
+                { headers: evidenceHeaders() }
+            );
+            if (!response.ok) {
+                const data = await response.json().catch(function () { return {}; });
+                throw new Error(data.detail || "Could not retrieve this screenshot.");
+            }
+            const blob = await response.blob();
+            if (document.getElementById("evidenceSession").value !== String(item.session_id)) return;
+            clearEvidencePreview();
+            evidenceObjectUrl = URL.createObjectURL(blob);
+            const image = document.getElementById("evidenceImage");
+            image.src = evidenceObjectUrl;
+            image.hidden = false;
+            document.getElementById("evidencePlaceholder").hidden = true;
+            const download = document.getElementById("evidenceDownload");
+            download.href = evidenceObjectUrl;
+            download.download = item.original_filename || "exam-evidence";
+            download.hidden = false;
+            document.getElementById("evidenceTitle").textContent =
+                item.original_filename || "Screenshot evidence";
+            document.getElementById("evidenceMessage").textContent =
+                "Uploaded " + (item.uploaded_at
+                    ? new Date(item.uploaded_at.replace(" ", "T") + "Z").toLocaleString()
+                    : "at an unknown time") + ".";
+        } catch (error) {
+            document.getElementById("evidenceUploadStatus").textContent =
+                error.message || "Could not retrieve this screenshot.";
+        } finally {
+            button.disabled = false;
+            button.textContent = "Preview";
+        }
+    }
+
+    function updateEvidenceMessage() {
+        const id = document.getElementById("evidenceSession").value;
+        const row = allSessions.find(function (item) { return String(item.session.session_id) === id; });
+        document.getElementById("evidenceTitle").textContent = row
+            ? "Screenshot evidence for this attempt"
+            : "Screenshot evidence";
+        document.getElementById("evidenceMessage").textContent = row
+            ? "Selected attempt: " + (row.session.student || "Student") + " · " +
+                (row.session.exam_name || "Examination") + "."
+            : "Choose an attempt to review its evidence status.";
+        document.getElementById("evidenceUploadStatus").textContent = "";
+        loadEvidence(id);
+    }
+
+    document.getElementById("evidenceSession").addEventListener("change", updateEvidenceMessage);
+    document.getElementById("evidenceUploadForm").addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const sessionId = document.getElementById("evidenceSession").value;
+        const fileInput = document.getElementById("evidenceFile");
+        const file = fileInput.files && fileInput.files[0];
+        const status = document.getElementById("evidenceUploadStatus");
+        const button = document.getElementById("evidenceUploadButton");
+        if (!sessionId || !file) {
+            status.textContent = "Select an attempt and screenshot file first.";
+            return;
+        }
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+            status.textContent = "Choose a JPG, PNG, or WebP image.";
+            return;
+        }
+        if (file.size > 5 * 1024 * 1024) {
+            status.textContent = "Screenshot files must be 5 MB or smaller.";
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append("session_id", sessionId);
+        formData.append("file", file);
+        button.disabled = true;
+        status.textContent = "Uploading screenshot…";
+        try {
+            const response = await fetch(API_BASE + "/evidence/upload", {
+                method: "POST",
+                headers: evidenceHeaders(),
+                body: formData
+            });
+            const data = await response.json().catch(function () { return {}; });
+            if (!response.ok) {
+                throw new Error(data.detail || "Screenshot upload failed.");
+            }
+            fileInput.value = "";
+            status.textContent = "Screenshot uploaded successfully.";
+            await loadEvidence(sessionId);
+        } catch (error) {
+            status.textContent = error.message || "Screenshot upload failed. Check the backend connection and your access.";
+        } finally {
+            button.disabled = !document.getElementById("evidenceSession").value;
+        }
+    });
+
+    function fillExamFilter() {
+        const select = document.getElementById("fExam");
+        const current = select.value;
+        const names = Array.from(new Set(allSessions.map(function (r) { return r.session.exam_name; }))).sort();
+        select.length = 1;
+        names.forEach(function (n) {
+            const o = document.createElement("option");
+            o.value = n;
+            o.textContent = n;
+            select.appendChild(o);
+        });
+        select.value = names.includes(current) ? current : "";
+    }
+
+    function renderStats() {
+        let eventCount = 0;
+        const freq = {};
+        allSessions.forEach(function (r) {
+            eventCount += r.alerts.length;
+            r.alerts.forEach(function (e) { freq[e.type] = (freq[e.type] || 0) + 1; });
+        });
+        const top = Object.keys(freq).sort(function (a, b) { return freq[b] - freq[a]; })[0];
+
+        document.getElementById("statSessions").textContent = allSessions.length;
+        document.getElementById("statFlagged").textContent = allSessions.filter(function (r) {
+            return r.risk.level === "high" || r.risk.level === "medium";
+        }).length;
+        document.getElementById("statEvents").textContent = eventCount;
+        document.getElementById("statTop").textContent = top ? M.describe(top).label + " (" + freq[top] + ")" : "—";
+    }
+
+    function filtered() {
+        const q = document.getElementById("fStudent").value.trim().toLowerCase();
+        const exam = document.getElementById("fExam").value;
+        const risk = document.getElementById("fRisk").value;
+        return allSessions.filter(function (r) {
+            if (q && !String(r.session.student || "").toLowerCase().includes(q)) return false;
+            if (exam && r.session.exam_name !== exam) return false;
+            if (risk && r.risk.level !== risk) return false;
+            return true;
+        });
+    }
+
+    function renderTable() {
+        const body = document.getElementById("sessionsBody");
+        body.innerHTML = "";
+        const rows = filtered();
+
+        rows.forEach(function (r) {
+            const s = r.session;
+            const tr = document.createElement("tr");
+            tr.tabIndex = 0;
+            if (s.session_id === selectedId) tr.className = "selected";
+
+            const tdStudent = document.createElement("td");
+            const name = document.createElement("span");
+            name.className = "student";
+            name.textContent = s.student || "Student";
+            tdStudent.appendChild(name);
+            if (s.consent === false) {
+                const sm = document.createElement("small");
+                sm.textContent = "Declined consent";
+                tdStudent.appendChild(sm);
+            } else if (s.summary && s.summary.terminated) {
+                const sm = document.createElement("small");
+                sm.textContent = "Auto-submitted: warning limit";
+                sm.style.color = "var(--danger)";
+                tdStudent.appendChild(sm);
+            } else if (!s.ended_at) {
+                const sm = document.createElement("small");
+                sm.textContent = "In progress";
+                tdStudent.appendChild(sm);
+            }
+
+            const tdExam = document.createElement("td");
+            tdExam.textContent = s.exam_name || "Examination";
+
+            const tdStart = document.createElement("td");
+            tdStart.className = "when";
+            tdStart.textContent = fmtDate(s.started_at || s.created_at);
+
+            const tdAlerts = document.createElement("td");
+            tdAlerts.className = "num";
+            tdAlerts.textContent = r.alerts.length;
+
+            const tdRisk = document.createElement("td");
+            tdRisk.appendChild(badge(r.risk.level));
+
+            [tdStudent, tdExam, tdStart, tdAlerts, tdRisk].forEach(function (td) { tr.appendChild(td); });
+
+            function select() {
+                selectedId = s.session_id;
+                renderTable();
+                renderDetail(selectedId);
+            }
+            tr.addEventListener("click", select);
+            tr.addEventListener("keydown", function (e) {
+                if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(); }
+            });
+
+            body.appendChild(tr);
+        });
+
+        const empty = document.getElementById("emptyMessage");
+        empty.style.display = rows.length ? "none" : "block";
+        empty.textContent = allSessions.length
+            ? "No attempts match these filters."
+            : "No monitored exam attempts yet.";
+    }
+
+    function renderDetail(id) {
+        const r = allSessions.find(function (x) { return x.session.session_id === id; });
+        const empty = document.getElementById("detailEmpty");
+        const content = document.getElementById("detailContent");
+        if (!r) { empty.hidden = false; content.hidden = true; return; }
+        empty.hidden = true;
+        content.hidden = false;
+
+        const s = r.session;
+        document.getElementById("dTitle").textContent = (s.student || "Student") + " · " + (s.exam_name || "Examination");
+        document.getElementById("dReportLink").href =
+            "ai-integrity-reports.html?session_id=" + encodeURIComponent(s.session_id);
+
+        let meta = "Started " + fmtDate(s.started_at || s.created_at);
+        if (s.ended_at && s.started_at) meta += " · took " + fmtDuration(new Date(s.ended_at) - new Date(s.started_at));
+        if (s.summary && s.summary.percentage != null) meta += " · scored " + s.summary.percentage + "%";
+        if (s.warning_count != null) {
+            meta += " · " + s.warning_count + (s.max_warnings ? " of " + s.max_warnings : "") + " warnings";
+        }
+        document.getElementById("dMeta").textContent = meta;
+
+        // Count per alert type
+        const summary = document.getElementById("dSummary");
+        summary.innerHTML = "";
+        summary.appendChild(badge(r.risk.level, "Review: " + LEVEL_LABEL[r.risk.level]));
+        const counts = {};
+        r.alerts.forEach(function (e) { counts[e.type] = (counts[e.type] || 0) + 1; });
+        Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).forEach(function (t) {
+            const info = M.describe(t);
+            summary.appendChild(badge(info.severity, info.label + " × " + counts[t]));
+        });
+
+        // Integrity scoring panel
+        const integrityPanel = document.createElement("section");
+        integrityPanel.className = "integrity-panel";
+
+        const integrityTitle = document.createElement("h3");
+        integrityTitle.textContent = "Integrity Scoring";
+        integrityPanel.appendChild(integrityTitle);
+
+        const scoreText = document.createElement("p");
+        scoreText.textContent = "Integrity Score: Pending backend";
+        integrityPanel.appendChild(scoreText);
+
+        // Visual integrity score indicator
+const scoreTrack = document.createElement("div");
+scoreTrack.className = "integrity-score-track";
+scoreTrack.style.width = "100%";
+scoreTrack.style.height = "14px";
+scoreTrack.style.margin = "12px 0";
+scoreTrack.style.backgroundColor = "#d1d5db";
+scoreTrack.style.border = "1px solid #9ca3af";
+scoreTrack.style.borderRadius = "999px";
+scoreTrack.style.overflow = "hidden";
+
+const scoreFill = document.createElement("div");
+scoreFill.className = "integrity-score-fill";
+scoreFill.style.width = "0%";
+scoreFill.style.height = "100%";
+scoreFill.style.backgroundColor = "#2563eb";
+
+scoreTrack.appendChild(scoreFill);
+integrityPanel.appendChild(scoreTrack);
+
+const scoreNote = document.createElement("small");
+scoreNote.textContent =
+    "Score visualization will update when backend scoring is available.";
+integrityPanel.appendChild(scoreNote);
+
+        const faceText = document.createElement("p");
+        faceText.textContent = "Face Presence Ratio: Pending backend";
+        integrityPanel.appendChild(faceText);
+
+        const riskText = document.createElement("p");
+        riskText.textContent =
+            "Indicative Event Risk: " + LEVEL_LABEL[r.risk.level];
+        integrityPanel.appendChild(riskText);
+
+        summary.appendChild(integrityPanel);
+
+        const showInfo = document.getElementById("showInfo").checked;
+        const list = document.getElementById("dTimeline");
+        list.innerHTML = "";
+        const shown = r.events.filter(function (e) { return showInfo || isAlert(e); });
+
+        shown.forEach(function (e) {
+            const info = M.describe(e.type);
+            const li = document.createElement("li");
+
+            const sev = M.severityOf(e);
+            const dot = document.createElement("span");
+            dot.className = "sev-dot " + sev;
+            dot.title = sev;
+
+            const time = document.createElement("time");
+            time.dateTime = e.timestamp;
+            // Interval events are logged when they end; show when they began.
+            time.textContent = fmtTime((e.details && e.details.started_at) || e.timestamp);
+
+            const text = document.createElement("div");
+            const strong = document.createElement("strong");
+            strong.textContent = info.label;
+            text.appendChild(strong);
+            const extra = detailText(e);
+            if (extra) {
+                const small = document.createElement("small");
+                small.textContent = extra;
+                text.appendChild(small);
+            }
+
+            li.appendChild(dot);
+            li.appendChild(time);
+            li.appendChild(text);
+            list.appendChild(li);
+        });
+
+        if (!shown.length) {
+            const li = document.createElement("li");
+            li.style.gridTemplateColumns = "1fr";
+            li.textContent = "No alerts in this attempt.";
+            li.style.color = "var(--muted)";
+            list.appendChild(li);
+        }
+    }
+
+    ["fStudent", "fExam", "fRisk"].forEach(function (id) {
+        document.getElementById(id).addEventListener("input", renderTable);
+    });
+
+    document.getElementById("showInfo").addEventListener("change", function () {
+        if (selectedId) renderDetail(selectedId);
+    });
+
+    load();
+
+    // Keep it fresh while exams are running
+    setInterval(load, 15000);
+    window.addEventListener("storage", function (e) {
+        if (e.key === "egEvents" || e.key === "egSessions") load();
+    });
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Report Testing | Exam Guard</title>
+    <script src="auth.js"></script>
+    <script src="data-sync.js"></script>
+    <script>requireRole("examiner", "admin");</script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js"></script>
+</head>
+<body>
+<header class="appbar">
+    <div class="appbar-inner">
+        <div class="brand">
+            <span class="brand-mark"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8.5 8 9 4.5-.5 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <span class="brand-name">Exam Guard</span>
+        </div>
+        <span class="appbar-tag">AI report testing</span>
+    </div>
+</header>
+
+<main class="page" data-report-mode="review">
+    <div class="page-head">
+        <div>
+            <a class="back-link" href="ai-integrity-reports.html">← AI integrity reports</a>
+            <h1>AI Report Testing</h1>
+            <p>Review generated reports by indicative risk group and inspect the underlying event signals.</p>
+        </div>
+        <span class="badge neutral" id="reportSource">Loading session data…</span>
+    </div>
+
+    <div class="notice info">
+        <div><strong>Human review required.</strong> Select a session to generate its report and inspect the recorded events.</div>
+    </div>
+
+    <div class="tabs review-tabs" role="tablist" aria-label="Risk-level report groups">
+        <button class="tab" type="button" role="tab" aria-selected="true" data-risk-tab="low">Low risk</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-risk-tab="medium">Medium risk</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-risk-tab="high">High risk</button>
+    </div>
+
+    <div class="review-layout">
+        <section class="card">
+            <div class="card-header">
+                <div>
+                    <h2 id="reviewGroupTitle">Low-risk sessions</h2>
+                    <p class="card-sub" id="reviewGroupCount">Loading…</p>
+                </div>
+            </div>
+            <div class="review-list" id="reviewSessions"></div>
+            <p class="empty" id="reviewEmpty" hidden>No sessions in this group.</p>
+        </section>
+
+        <section class="card" aria-live="polite">
+            <h2 id="reviewSessionTitle">Select a session</h2>
+            <p class="card-sub" id="reviewSessionMeta">Available event summaries will appear here.</p>
+            <div class="review-report-block">
+                <div class="card-header">
+                    <h3>AI-generated summary</h3>
+                    <span class="badge neutral" id="reviewAiStatus">Waiting</span>
+                </div>
+                <div class="ai-report-content" id="reviewAiText" aria-live="polite">Select a session to generate its report.</div>
+                <p><strong>Integrity score:</strong> <span id="reviewScore">Not provided</span></p>
+                <p><strong>Signal level:</strong> <span id="reviewRisk">Not provided</span></p>
+            </div>
+            <div class="review-report-block">
+                <h3>Observed event summary</h3>
+                <ul class="report-events" id="reviewEvents"></ul>
+                <p class="empty" id="reviewEventsEmpty" hidden>No event records are available for this session.</p>
+            </div>
+        </section>
+    </div>
+</main>
+
+<footer class="site-footer">Exam Guard © 2026</footer>
+<script src="monitoring.js"></script>
+<script src="ai-reports.js"></script>
+</body>
+</html>

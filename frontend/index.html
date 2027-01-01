@@ -10,6 +10,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js"></script>
+    <script src="auth.js"></script>
 </head>
 
 <body>
@@ -157,7 +158,7 @@
 </div>
 
 <script>
-const API_BASE_URL = "http://127.0.0.1:8000";
+const API_BASE_URL = API_BASE; // from auth.js
 
 document.getElementById("registerForm").addEventListener("submit", async function(event) {
     event.preventDefault();
@@ -202,6 +203,17 @@ document.getElementById("registerForm").addEventListener("submit", async functio
         const data = await response.json();
 
         if (!response.ok) {
+            if (
+                response.status === 503 ||
+                data.detail === "An unverified account already exists. Please verify your email or resend the OTP."
+            ) {
+                const params = new URLSearchParams({
+                    email: email,
+                    notice: data.detail || "Registration saved. Please resend your verification code."
+                });
+                window.location.href = `verify.html?${params}`;
+                return;
+            }
             throw new Error(data.detail || "Registration failed.");
         }
 

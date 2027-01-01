@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Student Dashboard | Exam Guard</title>
     <script src="auth.js"></script>
+    <script src="data-sync.js"></script>
+    <script src="kyc-camera.js"></script>
     <script>requireRole("student");</script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -116,9 +118,43 @@
         </div>
 
         <section class="welcome" id="overview">
-            <h1>Welcome back</h1>
+            <h1 id="welcomeTitle">Welcome back</h1>
             <p>Here's an overview of your examination activity.</p>
         </section>
+
+        <script>greetUser("welcomeTitle");</script>
+
+        <div class="notice" id="kycBanner" hidden style="margin-bottom:18px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+            <span id="kycBannerText"></span>
+            <button type="button" id="kycBannerBtn" onclick="window.location.href='kyc.html'">Verify identity →</button>
+        </div>
+
+        <script>
+            // Identity verification (KYC) status. Exams need an approved KYC.
+            window.kycState = { required: false, status: "unknown" };
+            KycApi.status().then(function (data) {
+                window.kycState = data;
+                if (!data.required && data.status !== "approved") return;
+                const banner = document.getElementById("kycBanner");
+                const text = document.getElementById("kycBannerText");
+                const btn = document.getElementById("kycBannerBtn");
+                const sub = data.submission;
+                banner.hidden = false;
+                if (data.status === "approved") {
+                    banner.className = "notice info";
+                    text.innerHTML = "<strong>✓ Identity verified.</strong> You'll do a quick face check before each exam.";
+                    btn.hidden = true;
+                } else if (data.status === "pending") {
+                    text.innerHTML = "<strong>Verification pending.</strong> An administrator is reviewing your ID. You can take exams once it's approved.";
+                    btn.textContent = "View status →";
+                } else if (data.status === "rejected") {
+                    text.textContent = "Your identity verification was rejected: " + ((sub && sub.review_note) || "no reason given") + ". Please submit again.";
+                    btn.textContent = "Submit again →";
+                } else {
+                    text.innerHTML = "<strong>Verify your identity</strong> before you can take exams. It takes about a minute.";
+                }
+            }).catch(function () {});
+        </script>
 
         <section class="cards">
 
@@ -192,7 +228,8 @@
 
 <script>
 
-    // Show every examination that has questions
+    // Exams assigned to this student (data-sync.js loads only those);
+    // an exam is listed once it has questions
     const allExams = JSON.parse(
         localStorage.getItem("examinations") || "[]"
     );
@@ -257,7 +294,7 @@
     if (availableCount === 0) {
         const empty = document.createElement("div");
         empty.className = "exam";
-        empty.textContent = "No examinations are available yet.";
+        empty.textContent = "No examinations have been assigned to you yet.";
         examList.appendChild(empty);
     }
 
@@ -266,6 +303,14 @@
 
     // Remember which exam the student chose
     function startExam(index) {
+        const kyc = window.kycState || {};
+        if (kyc.required && kyc.status !== "approved") {
+            alert(kyc.status === "pending"
+                ? "Your identity verification is still waiting for an administrator. You can take exams once it's approved."
+                : "Please verify your identity (ID card and live selfie) before taking an exam.");
+            window.location.href = "kyc.html";
+            return;
+        }
         sessionStorage.setItem("selectedExamIndex", index);
         window.location.href = "instructions.html";
     }

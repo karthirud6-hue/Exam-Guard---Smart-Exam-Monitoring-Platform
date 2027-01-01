@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitoring Consent | Exam Guard</title>
+    <script src="auth.js"></script>
+    <script src="data-sync.js"></script>
+    <script>requireRole("student");</script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js"></script>
+
+    <style>
+        .consent-card {
+            max-width: 820px;
+            margin: 0 auto;
+        }
+
+        .consent-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            margin: 20px 0;
+        }
+
+        .consent-block {
+            padding: 16px 18px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            background: var(--surface-2);
+        }
+
+        .consent-block h3 {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 15px;
+            margin: 0 0 8px;
+        }
+
+        .consent-block ul {
+            margin: 0;
+            padding-left: 18px;
+        }
+
+        .consent-block li,
+        .consent-block p {
+            font-size: 14px;
+            color: var(--text-2);
+            margin: 4px 0;
+        }
+
+        .consent-checks {
+            display: grid;
+            gap: 10px;
+        }
+
+        .agreement {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            padding: 14px 16px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            background: var(--surface);
+        }
+
+        .agreement:has(input:checked) {
+            border-color: var(--primary);
+            background: var(--primary-soft);
+        }
+
+        .agreement input { margin-top: 2px; flex: none; }
+
+        .agreement label {
+            margin: 0;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text-2);
+            cursor: pointer;
+        }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 12px;
+            margin-top: 22px;
+            padding-top: 18px;
+            border-top: 1px solid var(--border);
+        }
+
+        .actions .right {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .consent-meta {
+            font-size: 12px;
+            color: var(--muted);
+            margin-top: 14px;
+        }
+
+        @media (max-width: 680px) {
+            .consent-grid { grid-template-columns: 1fr; }
+            .actions button { flex: 1; }
+        }
+    </style>
+</head>
+
+<body>
+
+<header class="appbar">
+    <div class="appbar-inner">
+        <div class="brand">
+            <span class="brand-mark"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8.5 8 9 4.5-.5 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <span class="brand-name">Exam Guard</span>
+        </div>
+        <span class="appbar-tag"><span class="live-dot"></span><span>Online examination</span></span>
+    </div>
+</header>
+
+<main class="page">
+
+    <div class="stepper" aria-label="Exam progress" style="justify-content: center;">
+        <span class="step done"><span class="step-num">✓</span>Instructions</span>
+        <span class="step-line"></span>
+        <span class="step active"><span class="step-num">2</span>Consent</span>
+        <span class="step-line"></span>
+        <span class="step"><span class="step-num">3</span>Webcam check</span>
+        <span class="step-line"></span>
+        <span class="step"><span class="step-num">4</span>Examination</span>
+    </div>
+
+    <div class="card consent-card">
+
+        <h2>Monitoring consent</h2>
+        <p class="card-sub">
+            <span id="examName">This examination</span> is proctored. Before your camera is turned on,
+            please read what is collected and confirm that you agree.
+        </p>
+
+        <div class="consent-grid">
+
+            <div class="consent-block">
+                <h3><span class="icon-chip violet"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m22 8-6 4 6 4z"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg></span>What is recorded</h3>
+                <ul>
+                    <li>Live webcam images (about 2 per second) sent to the Exam Guard server during the exam.</li>
+                    <li>Automated checks on those images: whether your face is visible, more than one face, and where your eyes are looking.</li>
+                    <li>If your face is absent or you look away for the warning threshold, one webcam still is saved with the event for examiner review and automatically deleted after 7 days.</li>
+                    <li>Browser activity: switching tabs or windows, leaving full screen, copy/paste and right-clicks.</li>
+                    <li>The time of each of these events.</li>
+                </ul>
+            </div>
+
+            <div class="consent-block">
+                <h3><span class="icon-chip green"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8.5 8 9 4.5-.5 8-4 8-9V6z"/></svg></span>What is not recorded</h3>
+                <ul>
+                    <li>No microphone or audio.</li>
+                    <li>No screen recording, and nothing from your other tabs or apps.</li>
+                    <li>Nothing before you start the exam or after you submit it.</li>
+                </ul>
+            </div>
+
+            <div class="consent-block">
+                <h3><span class="icon-chip"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Who can see it</h3>
+                <p>Your examiner and the exam administrators. Automated alerts are reviewed by a person; an alert on its own is not a finding of cheating.</p>
+            </div>
+
+            <div class="consent-block">
+                <h3><span class="icon-chip amber"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>How long it is kept</h3>
+                <p>Event screenshots are deleted 7 days after capture. Other monitoring records are kept for <strong id="retention"></strong>, then deleted.</p>
+            </div>
+
+        </div>
+
+        <div class="consent-checks">
+            <div class="agreement">
+                <input type="checkbox" id="cCamera" class="consent-check">
+                <label for="cCamera">I agree to my webcam being used, live images being analyzed, and still images being saved when my face is absent or I look away for the warning threshold.</label>
+            </div>
+            <div class="agreement">
+                <input type="checkbox" id="cActivity" class="consent-check">
+                <label for="cActivity">I agree to my browser activity (tab switches, focus, full screen, copy/paste) being logged during this exam.</label>
+            </div>
+            <div class="agreement">
+                <input type="checkbox" id="cReview" class="consent-check">
+                <label for="cReview">I understand that my examiner will review the monitoring alerts from this exam.</label>
+            </div>
+        </div>
+
+        <div class="actions">
+            <button class="btn-secondary" onclick="declineConsent()">I do not agree</button>
+            <div class="right">
+                <button class="back-btn btn-secondary" onclick="window.location.href='instructions.html'">← Back</button>
+                <button id="acceptBtn" onclick="acceptConsent()" disabled>Agree and continue →</button>
+            </div>
+        </div>
+
+        <p class="consent-meta">Consent version <span id="consentVersion"></span>. Your answer is saved with the time you gave it.</p>
+
+    </div>
+
+</main>
+
+<footer class="site-footer">
+    Exam Guard © 2026
+</footer>
+
+<script src="monitoring.js"></script>
+<script>
+
+    // Confirm this period with your institution before going live.
+    const RETENTION_PERIOD = "30 days after results are published";
+
+    const examIndex = Number(sessionStorage.getItem("selectedExamIndex"));
+    const chosenExam = JSON.parse(localStorage.getItem("examinations") || "[]")[examIndex];
+
+    if (!chosenExam || !(chosenExam.questions || []).length) {
+        alert("Please choose an examination from your dashboard.");
+        window.location.href = "dashboard.html";
+    }
+
+    document.getElementById("examName").textContent = (chosenExam && chosenExam.examName) || "This examination";
+    document.getElementById("retention").textContent = RETENTION_PERIOD;
+    document.getElementById("consentVersion").textContent = ExamMonitor.config.consentVersion;
+
+    const checks = Array.from(document.querySelectorAll(".consent-check"));
+    const acceptBtn = document.getElementById("acceptBtn");
+
+    checks.forEach(function (c) {
+        c.addEventListener("change", function () {
+            acceptBtn.disabled = !checks.every(function (x) { return x.checked; });
+        });
+    });
+
+    // A new attempt always gets a new session and a new consent record.
+    function freshSession() {
+        return ExamMonitor.startSession(chosenExam, examIndex);
+    }
+
+    // Wait for the server to store the consent (max 5 s) before leaving the page;
+    // the backend refuses to start an exam session without it.
+    function settle(promise) {
+        return Promise.race([
+            Promise.resolve(promise),
+            new Promise(function (resolve) { setTimeout(resolve, 5000); })
+        ]);
+    }
+
+    async function acceptConsent() {
+        if (!checks.every(function (x) { return x.checked; })) return;
+
+        acceptBtn.disabled = true;
+        acceptBtn.textContent = "Saving…";
+
+        freshSession();
+        await settle(ExamMonitor.recordConsent(true, {
+            camera: true,
+            browser_activity: true,
+            examiner_review: true,
+            retention: RETENTION_PERIOD,
+            event_screenshot_retention: "7 days"
+        }));
+
+        window.location.href = "webcam.html";
+    }
+
+    async function declineConsent() {
+        const sure = confirm(
+            "Without consent, this proctored exam cannot be started.\n\n" +
+            "Contact your examiner if you need another arrangement.\n\nGo back to your dashboard?"
+        );
+        if (!sure) return;
+
+        freshSession();
+        await settle(ExamMonitor.recordConsent(false, {}));
+        ExamMonitor.endSession({ reason: "consent_declined" });
+
+        window.location.href = "dashboard.html";
+    }
+
+</script>
+
+</body>
+</html>

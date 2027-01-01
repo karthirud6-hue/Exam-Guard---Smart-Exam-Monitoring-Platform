@@ -1,7 +1,18 @@
 // Shared authentication helpers for Exam Guard.
-// The backend runs on port 8000 of the same host that serves the frontend.
-
-const API_BASE = "http://" + window.location.hostname + ":8000";
+//
+// Where the backend API is:
+// - Local development (pages served on port 5500/5501, or opened as files):
+//   the API runs on port 8000 of the same host.
+// - Served from one domain (pages at /, API at /api): the web server sends /api/...
+//   to the backend, so the API is <this site>/api. Same origin: no CORS, and
+//   https/wss are used automatically.
+const API_BASE = (function () {
+    const devPorts = ["5500", "5501"];
+    if (location.protocol === "file:" || devPorts.indexOf(location.port) !== -1) {
+        return "http://" + (location.hostname || "127.0.0.1") + ":8000";
+    }
+    return location.origin + "/api";
+})();
 
 const ROLE_HOME = {
     student: "dashboard.html",
@@ -32,6 +43,41 @@ function clearSession() {
 function logout() {
     clearSession();
     window.location.href = "login.html";
+}
+
+// Format a stored name for display:
+// "PRIYA" or "arjun kumar" -> "Priya", "Arjun Kumar".
+function displayName(name) {
+    name = String(name || "").trim().replace(/\s+/g, " ");
+    if (name === name.toUpperCase() || name === name.toLowerCase()) {
+        name = name.toLowerCase().replace(/(^|[\s'-])\S/g, function (c) {
+            return c.toUpperCase();
+        });
+    }
+    return name;
+}
+
+// Replace a page heading with "Welcome back, <the user's registered name>".
+// Falls back to the username, never to an email address; with neither, the
+// heading keeps its original text.
+function greetUser(elementId) {
+    const role = getRole();
+    const heading = document.getElementById(elementId);
+    if (!heading || !role) return;
+
+    fetch(API_BASE + "/" + role + "/dashboard", {
+        headers: { "Authorization": "Bearer " + getToken() }
+    })
+        .then(function (response) { return response.ok ? response.json() : null; })
+        .then(function (data) {
+            if (!data) return;
+            const name = data.full_name
+                || (data.user && !String(data.user).includes("@") ? data.user : "");
+            if (name) {
+                heading.textContent = "Welcome back, " + displayName(name);
+            }
+        })
+        .catch(function () { /* keep the original heading */ });
 }
 
 // Protect a page: only the given roles may view it.

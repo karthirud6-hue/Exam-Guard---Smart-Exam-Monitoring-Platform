@@ -3,4 +3,7 @@ __pycache__/
 *.pyc
 .env
 examguard.db
-.vscode/
+.vscode/.env
+backups/
+# Evidence screenshots and KYC ID photos are personal data
+uploads/

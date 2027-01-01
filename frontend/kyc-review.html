@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Identity Verification | Exam Guard</title>
+    <script src="auth.js"></script>
+    <script src="data-sync.js"></script>
+    <script>requireRole("admin");</script>
+    <script src="kyc-camera.js"></script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js"></script>
+
+    <style>
+        .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+        .filters button.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+        .submission { display: grid; grid-template-columns: minmax(220px, 1fr) 2fr; gap: 20px; }
+        @media (max-width: 760px) { .submission { grid-template-columns: 1fr; } }
+
+        .submission h3 { margin: 0 0 4px; }
+        .meta { color: var(--muted); font-size: 14px; margin: 2px 0; }
+        .meta strong { color: var(--text-2); }
+
+        .photos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .photos figure { margin: 0; }
+        .photos img {
+            width: 100%;
+            aspect-ratio: 4 / 3;
+            object-fit: contain;
+            background: var(--surface-2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+        }
+        .photos figcaption { font-size: 13px; color: var(--muted); margin-top: 4px; text-align: center; }
+
+        .match { margin: 10px 0; }
+        .badge.danger { background: var(--danger-soft); color: var(--danger); }
+        .badge.warning { background: var(--warning-soft); color: var(--warning); }
+
+        .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+        .actions input { flex: 1; min-width: 200px; margin: 0; }
+        .btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+        .btn-danger:hover { background: var(--danger-hover); }
+
+        .error { color: var(--danger); font-weight: 600; font-size: 14px; min-height: 18px; }
+    </style>
+</head>
+
+<body>
+
+<header class="appbar">
+    <div class="appbar-inner">
+        <div class="brand">
+            <span class="brand-mark"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8.5 8 9 4.5-.5 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <span class="brand-name">Exam Guard</span>
+        </div>
+        <span class="appbar-tag"><span class="live-dot"></span><span>Admin console</span></span>
+    </div>
+</header>
+
+<main class="page">
+
+    <div class="page-head">
+        <div>
+            <a class="back-link" href="Admin.html">← Back to admin dashboard</a>
+            <h1>Identity Verification (KYC)</h1>
+            <p>Compare each student's ID card with their live selfie, then approve or reject.</p>
+        </div>
+    </div>
+
+    <div class="filters" id="filters">
+        <button type="button" class="btn-secondary active" data-status="pending">Pending</button>
+        <button type="button" class="btn-secondary" data-status="approved">Approved</button>
+        <button type="button" class="btn-secondary" data-status="rejected">Rejected</button>
+        <button type="button" class="btn-secondary" data-status="all">All</button>
+    </div>
+
+    <p class="error" id="error"></p>
+    <div id="list"></div>
+
+</main>
+
+<footer class="site-footer">
+    Exam Guard © 2026
+</footer>
+
+<script>
+    const list = document.getElementById("list");
+    const errorBox = document.getElementById("error");
+    let currentStatus = "pending";
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    }
+
+    function meta(label, value) {
+        const p = el("p", "meta");
+        const strong = el("strong", "", label + ": ");
+        p.append(strong, value || "—");
+        return p;
+    }
+
+    async function loadImage(img, submissionId, kind) {
+        try {
+            const r = await fetch(API_BASE + "/kyc/submissions/" + submissionId + "/image/" + kind, {
+                headers: { "Authorization": "Bearer " + getToken() }
+            });
+            if (!r.ok) throw new Error();
+            img.src = URL.createObjectURL(await r.blob());
+        } catch (e) {
+            img.alt = "Image unavailable";
+        }
+    }
+
+    function statusBadge(status) {
+        const cls = { approved: "", pending: "warning", rejected: "danger" }[status] || "neutral";
+        return el("span", "badge " + cls, status.charAt(0).toUpperCase() + status.slice(1));
+    }
+
+    function render(submissions) {
+        list.replaceChildren();
+        if (!submissions.length) {
+            list.appendChild(el("div", "card empty-message",
+                currentStatus === "pending" ? "No submissions are waiting for review." : "No submissions."));
+            return;
+        }
+
+        submissions.forEach(function (s) {
+            const card = el("div", "card submission");
+
+            const info = el("div");
+            info.appendChild(el("h3", "", s.full_name));
+            info.appendChild(statusBadge(s.status));
+            info.appendChild(meta("Account", s.student_email || s.student_username));
+            info.appendChild(meta("ID number", s.id_number));
+            info.appendChild(meta("Submitted", (s.submitted_at || "").slice(0, 16).replace("T", " ")));
+            if (s.reviewed_at) info.appendChild(meta("Reviewed", s.reviewed_at.slice(0, 16).replace("T", " ")));
+            if (s.review_note) info.appendChild(meta("Note", s.review_note));
+
+            const match = el("p", "match");
+            const score = s.id_match_score === null ? "—" : Math.round(s.id_match_score * 100) + "%";
+            match.appendChild(el("span", "badge " + (s.id_photo_matches ? "" : "danger"),
+                s.id_photo_matches ? "✓ Face matches ID photo" : "✗ Face does not match ID photo"));
+            match.append("  similarity " + score);
+            info.appendChild(match);
+            info.appendChild(el("p", "meta", "Liveness (blink) was confirmed when the selfie was recorded."));
+
+            const right = el("div");
+            const photos = el("div", "photos");
+            [["id", "ID card"], ["selfie", "Live selfie"]].forEach(function (pair) {
+                const fig = el("figure");
+                const img = el("img");
+                img.alt = pair[1];
+                fig.append(img, el("figcaption", "", pair[1]));
+                photos.appendChild(fig);
+                loadImage(img, s.id, pair[0]);
+            });
+            right.appendChild(photos);
+
+            if (s.status === "pending") {
+                const actions = el("div", "actions");
+                const note = el("input");
+                note.type = "text";
+                note.maxLength = 300;
+                note.placeholder = "Reason (required to reject)";
+                const approve = el("button", "", "Approve");
+                approve.type = "button";
+                const reject = el("button", "btn-danger", "Reject");
+                reject.type = "button";
+                const msg = el("span", "error");
+
+                async function review(decision) {
+                    msg.textContent = "";
+                    if (decision === "reject" && !note.value.trim()) {
+                        msg.textContent = "Enter a reason for the student.";
+                        note.focus();
+                        return;
+                    }
+                    approve.disabled = reject.disabled = true;
+                    try {
+                        await KycApi.request("POST", "/kyc/submissions/" + s.id + "/review",
+                            new Blob([JSON.stringify({ decision: decision, note: note.value.trim() || null })],
+                                { type: "application/json" }));
+                        load();
+                    } catch (e) {
+                        msg.textContent = e.message;
+                        approve.disabled = reject.disabled = false;
+                    }
+                }
+
+                approve.onclick = function () { review("approve"); };
+                reject.onclick = function () { review("reject"); };
+                actions.append(note, approve, reject, msg);
+                right.appendChild(actions);
+            }
+
+            card.append(info, right);
+            list.appendChild(card);
+        });
+    }
+
+    async function load() {
+        errorBox.textContent = "";
+        try {
+            const data = await KycApi.request("GET", "/kyc/submissions?status=" + currentStatus);
+            render(data.submissions);
+        } catch (e) {
+            errorBox.textContent = "Could not load submissions: " + e.message;
+        }
+    }
+
+    document.getElementById("filters").addEventListener("click", function (event) {
+        const button = event.target.closest("button[data-status]");
+        if (!button) return;
+        document.querySelectorAll("#filters button").forEach(function (b) {
+            b.classList.toggle("active", b === button);
+        });
+        currentStatus = button.dataset.status;
+        load();
+    });
+
+    load();
+</script>
+
+</body>
+</html>

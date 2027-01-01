@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Examination | Exam Guard</title>
     <script src="auth.js"></script>
+    <script src="data-sync.js"></script>
     <script>requireRole("student");</script>
 
     <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
@@ -14,6 +15,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js"></script>
+    <script src="monitoring.js"></script>
+    <script>
+        // No monitoring consent for this exam: go back and ask for it first.
+        if (!ExamMonitor.hasConsent(sessionStorage.getItem("selectedExamIndex"))) {
+            window.location.replace("consent.html");
+        }
+    </script>
 
     <style>
         /* ---- Top bar with timer ---- */
@@ -146,6 +154,7 @@
 
         #cameraStatus,
         #faceStatus,
+        #streamStatus,
         #warningDisplay {
             font-size: 13px;
             font-weight: 600;
@@ -162,6 +171,33 @@
         }
 
         #warningDisplay:empty { display: none; }
+
+        #streamStatus { color: var(--muted); font-weight: 500; }
+
+        /* ---- Final warning dialog ---- */
+        .final-warning {
+            margin: auto;   /* the theme's reset removes the dialog's default centring */
+            width: min(460px, calc(100vw - 32px));
+            padding: 28px;
+            border: 1px solid var(--border);
+            border-top: 4px solid var(--warning);
+            border-radius: var(--radius-lg);
+            background: var(--surface);
+            color: var(--text);
+            box-shadow: var(--shadow-lg);
+            text-align: center;
+        }
+
+        .final-warning::backdrop {
+            background: rgba(20, 16, 18, 0.55);
+            backdrop-filter: blur(3px);
+        }
+
+        .final-warning .icon-chip { margin: 0 auto 12px; }
+        .final-warning h2 { font-size: 20px; margin: 0 0 8px; }
+        .final-warning p { color: var(--text-2); font-size: 14px; margin: 0 0 12px; }
+        .final-warning .fw-reason { color: var(--warning); font-weight: 600; }
+        .final-warning button { width: 100%; margin-top: 8px; }
 
         /* ---- Question card ---- */
         .exam-head {
@@ -454,9 +490,11 @@
         <div class="stepper" aria-label="Exam progress">
             <span class="step done"><span class="step-num">✓</span>Instructions</span>
             <span class="step-line"></span>
+            <span class="step done"><span class="step-num">✓</span>Consent</span>
+            <span class="step-line"></span>
             <span class="step done"><span class="step-num">✓</span>Webcam check</span>
             <span class="step-line"></span>
-            <span class="step active"><span class="step-num">3</span>Examination</span>
+            <span class="step active"><span class="step-num">4</span>Examination</span>
         </div>
 
         <h2>Ready to begin?</h2>
@@ -474,8 +512,8 @@
             <p>3. You can move between questions using Previous and Next.</p>
             <p>4. Use the question palette to jump directly to a question.</p>
             <p>5. You can mark questions for review.</p>
-            <p>6. Do not switch tabs during the examination.</p>
-            <p>7. Keep your face visible to the webcam.</p>
+            <p>6. The exam opens in full screen. Do not leave full screen or switch tabs or windows.</p>
+            <p>7. Keep your face visible and look at the screen. Copy, paste and right-click are disabled.</p>
             <p>8. Your exam will be submitted automatically when the timer reaches zero.</p>
         </div>
 
@@ -492,6 +530,8 @@
             <div class="monitor-lines">
                 <p id="cameraStatus">Camera not started</p>
                 <p id="faceStatus">Face detection waiting...</p>
+                <p id="streamStatus">Live stream not started</p>
+                <p id="evidenceCaptureStatus" role="status" aria-live="polite"></p>
                 <p id="warningDisplay"></p>
             </div>
         </div>
@@ -581,6 +621,17 @@
 
 </div>
 
+<!-- FINAL WARNING (shown one warning before the limit) -->
+<dialog id="finalWarning" class="final-warning" aria-labelledby="fwTitle">
+    <span class="icon-chip amber">
+        <svg class="i i-lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20z"/><path d="M12 10v4M12 17.5v.01"/></svg>
+    </span>
+    <h2 id="fwTitle">Final warning</h2>
+    <p id="fwReason" class="fw-reason"></p>
+    <p>One more monitoring warning and your exam will be <strong>submitted automatically</strong> with the answers you have given so far.</p>
+    <button class="btn-lg" onclick="closeFinalWarning()">I understand, continue the exam</button>
+</dialog>
+
 <script>
     // ===============================
 // EXAM DATA
@@ -605,6 +656,225 @@ let lookingAwayCount = 0;
 let lastMonitoringState = "";
 
 let faceDetectionInterval = null;
+
+// Milestone 2 monitoring
+const faceTracker = ExamMonitor.createIntervalTracker();
+let browserActivity = null;
+let liveStream = null;
+
+const FACE_STATE_EVENT = {
+    "no-face": "face_absent",
+    "multiple-faces": "multiple_faces",
+    "looking-away": "looking_away",
+    "one-face": "ok"
+};
+
+const VIOLATION_MESSAGE = {
+    tab_hidden: "Switching tabs during the examination is not allowed.",
+    window_blur: "Please stay in the exam window.",
+    fullscreen_exit: "You left full screen.",
+    copy: "Copying is disabled during the exam.",
+    cut: "Cutting text is disabled during the exam.",
+    paste: "Pasting is disabled during the exam.",
+    right_click: "Right-click is disabled during the exam.",
+    blocked_shortcut: "That shortcut is disabled during the exam."
+};
+
+// Counts toward the student's warning total (minor actions are only logged).
+const COUNTED_VIOLATIONS = ["tab_hidden", "window_blur", "fullscreen_exit", "copy", "cut", "paste"];
+
+const FACE_MESSAGE = {
+    "no-face": "Your face is not visible to the camera.",
+    "multiple-faces": "More than one face is visible.",
+    "looking-away": "Please look at the screen."
+};
+
+// Warning limit for this exam (set by the examiner; 0 = only log, never auto-submit)
+let maxWarnings = ExamMonitor.config.defaultMaxWarnings;
+let lastWarningAt = 0;
+let faceProblemSince = null;
+let faceProblemCounted = false;
+let faceEvidenceCaptured = false;
+
+// One place where every counted warning goes. Escalates as the limit nears:
+// 2 left -> notice, 1 left -> final warning dialog, limit -> auto-submit.
+function addWarning(message, severity, action) {
+    if (!examStarted || examFinished) return;
+
+    // One action often fires two events (e.g. Alt+Tab leaves the window
+    // and full screen); count events within 2 seconds as one warning.
+    const now = Date.now();
+    if (now - lastWarningAt < 2000) return;
+    lastWarningAt = now;
+
+    warningCount++;
+    updateWarnings();
+
+    if (maxWarnings > 0 && warningCount >= maxWarnings) {
+        terminateExam("warning_limit", message);
+        return;
+    }
+
+    const left = maxWarnings > 0 ? maxWarnings - warningCount : null;
+
+    if (left === 1) {
+        showFinalWarning(message);
+        return;
+    }
+
+    let text = message;
+    if (left === 2) {
+        text += " You have 2 warnings left before your exam is submitted.";
+    } else if (left !== null) {
+        text += " (Warning " + warningCount + " of " + maxWarnings + ")";
+    }
+
+    ExamMonitor.toast(text, severity || "medium", action);
+}
+
+function showFinalWarning(message) {
+    document.getElementById("fwReason").textContent = message;
+    const dialog = document.getElementById("finalWarning");
+    if (dialog.showModal && !dialog.open) {
+        dialog.showModal();
+    } else if (!dialog.showModal) {
+        alert("Final warning: " + message +
+            "\nOne more warning and your exam will be submitted automatically.");
+    }
+}
+
+// Esc must not dismiss the final warning without acknowledging it
+document.getElementById("finalWarning").addEventListener("cancel", function (e) {
+    e.preventDefault();
+});
+
+function closeFinalWarning() {
+    const dialog = document.getElementById("finalWarning");
+    if (dialog.open) dialog.close();
+    if (!document.fullscreenElement) ExamMonitor.enterFullscreen();
+}
+
+function terminateExam(reason, message) {
+    if (examFinished) return;
+
+    const dialog = document.getElementById("finalWarning");
+    if (dialog.open) dialog.close();
+
+    ExamMonitor.logEvent("exam_terminated", {
+        reason: reason,
+        last_warning: message || "",
+        warnings: warningCount,
+        limit: maxWarnings
+    });
+
+    submitExam(true, true);
+}
+
+function handleViolation(type) {
+    if (!examStarted || examFinished) return;
+
+    const severity = ExamMonitor.describe(type).severity;
+    const message = VIOLATION_MESSAGE[type] || ExamMonitor.describe(type).label;
+
+    const action = type === "fullscreen_exit"
+        ? { label: "Return to full screen", run: ExamMonitor.enterFullscreen }
+        : null;
+
+    if (COUNTED_VIOLATIONS.includes(type)) {
+        addWarning(message, severity, action);
+    } else {
+        // Minor: logged and shown, but not counted
+        ExamMonitor.toast(message, severity, action);
+    }
+}
+
+function setStreamStatus(state, text) {
+    const el = document.getElementById("streamStatus");
+    el.textContent = text;
+    el.style.color = state === "live" ? "green"
+        : (state === "offline" || state === "blocked") ? "" : "#b45309";
+}
+
+// Alerts pushed by the backend rule engine over the live stream
+// Shown to the student but not counted again: the page has already counted
+// the behaviour that triggered it (tab switch, face missing, ...).
+function handleServerAlert(alert) {
+    if (!examStarted || examFinished) return;
+    ExamMonitor.toast(alert.message || "Monitoring alert.", alert.severity || "medium");
+}
+
+ExamMonitor.onServerAlert(handleServerAlert);
+
+// The server counts warnings too; it reports when its limit ends the exam
+ExamMonitor.onServerTerminate(handleServerTerminate);
+
+// What the backend's OpenCV check sees in the latest frame
+const SERVER_FACE_TEXT = {
+    NO_FACE: "no face",
+    ONE_FACE: "1 face",
+    MULTIPLE_FACES: "multiple faces"
+};
+
+// What the server's eye check sees (only when exactly one face is in view)
+const SERVER_GAZE_TEXT = {
+    LOOKING_AT_SCREEN: "eyes on screen",
+    LOOKING_AWAY: "looking away",
+    EYES_NOT_VISIBLE: "eyes not visible"
+};
+
+let serverEvidenceEvent = null;
+let serverEvidenceSince = null;
+let serverEvidenceCaptured = false;
+
+function saveFaceEvidence(eventType) {
+    const evidenceStatus = document.getElementById("evidenceCaptureStatus");
+    evidenceStatus.textContent = "Saving a still image for this monitoring event…";
+    ExamMonitor.captureEvidence(
+        document.getElementById("examCamera"),
+        eventType
+    ).then(function () {
+        evidenceStatus.textContent =
+            "A still image was saved for examiner review and will be deleted after 7 days.";
+    }).catch(function (error) {
+        evidenceStatus.textContent = "Could not save event screenshot: " + error.message;
+        console.error("Exam Guard evidence capture failed:", error);
+    });
+}
+
+function handleServerFace(status, count, gaze, direction, tilt, tiltDirection) {
+    let text = "Live stream · server sees " + (SERVER_FACE_TEXT[status] || status);
+    if (gaze && SERVER_GAZE_TEXT[gaze]) {
+        text += " · " + SERVER_GAZE_TEXT[gaze] + (direction ? " (" + direction + ")" : "");
+    }
+    if (tilt === "TILTED") {
+        text += " · head tilted" + (tiltDirection ? " " + tiltDirection : "");
+    }
+    setStreamStatus("live", text);
+
+    const eventType = status === "NO_FACE"
+        ? "face_absent"
+        : ["LOOKING_AWAY", "EYES_NOT_VISIBLE"].includes(gaze)
+            ? "looking_away"
+            : null;
+    if (eventType !== serverEvidenceEvent) {
+        serverEvidenceEvent = eventType;
+        serverEvidenceSince = eventType ? Date.now() : null;
+        serverEvidenceCaptured = false;
+    }
+    if (
+        eventType &&
+        !serverEvidenceCaptured &&
+        Date.now() - serverEvidenceSince >= ExamMonitor.config.faceWarnAfterMs
+    ) {
+        serverEvidenceCaptured = true;
+        saveFaceEvidence(eventType);
+    }
+}
+
+// The backend rule engine can also end the exam directly
+function handleServerTerminate(data) {
+    terminateExam("server_rule", data && data.message);
+}
 
 const timerElement = document.getElementById("timer");
 
@@ -698,6 +968,27 @@ function startExam() {
     }
 
     examStarted = true;
+
+    maxWarnings = ExamMonitor.warningLimit(selectedExam);
+    updateWarnings();
+
+    // If the server refuses the session (e.g. identity not verified), stop:
+    // an exam must never run without its server-side monitoring session.
+    ExamMonitor.markStarted().then(function (sessionId) {
+        const refusal = ExamMonitor.startRefusal();
+        if (sessionId || !refusal) return;
+        examStarted = false;
+        alert("The exam could not start: " + refusal);
+        window.location.replace(/face check/i.test(refusal) ? "webcam.html"
+            : /kyc|identity/i.test(refusal) ? "kyc.html" : "dashboard.html");
+    });
+
+    // Start-button click counts as the user gesture full screen needs
+    ExamMonitor.enterFullscreen();
+
+    browserActivity = ExamMonitor.startBrowserActivity({
+        onViolation: handleViolation
+    });
 
     document.getElementById("instructionsCard").style.display = "none";
 
@@ -936,9 +1227,11 @@ async function startCamera() {
 
                 cameraStatus.style.color = "red";
 
-                warningCount++;
+                if (!examFinished) {
+                    ExamMonitor.logEvent("camera_off", { reason: "track_ended" });
+                }
 
-                updateWarnings();
+                addWarning("Your camera stopped. Please turn it back on.", "high");
 
             });
 
@@ -946,9 +1239,7 @@ async function startCamera() {
 
                 cameraStatus.textContent = "Camera muted";
 
-                warningCount++;
-
-                updateWarnings();
+                addWarning("Your camera was paused.", "high");
 
             });
 
@@ -962,6 +1253,14 @@ async function startCamera() {
 
         loadFaceModels();
 
+        // Live stream to the backend (consent already recorded)
+        liveStream = ExamMonitor.startStream(video, {
+            onStatus: setStreamStatus,
+            onAlert: handleServerAlert,
+            onTerminate: handleServerTerminate,
+            onFace: handleServerFace
+        });
+
     } catch (error) {
 
         cameraStatus.textContent =
@@ -969,9 +1268,9 @@ async function startCamera() {
 
         cameraStatus.style.color = "red";
 
-        warningCount++;
+        ExamMonitor.logEvent("camera_off", { reason: "permission_denied_or_unavailable" });
 
-        updateWarnings();
+        addWarning("Camera access was denied or is unavailable.", "high");
 
     }
 
@@ -1071,17 +1370,36 @@ async function detectExamFace() {
                 }
             }
 
+            // A face problem only counts as a warning once it has lasted
+            // a few seconds (detection flickers in poor light).
+            if (currentState !== lastMonitoringState) {
+                faceProblemSince = currentState === "one-face" ? null : Date.now();
+                faceProblemCounted = false;
+                faceEvidenceCaptured = false;
+            }
+
             if (
-                currentState !== "one-face" &&
-                currentState !== lastMonitoringState
+                faceProblemSince &&
+                !faceProblemCounted &&
+                Date.now() - faceProblemSince >= ExamMonitor.config.faceWarnAfterMs
             ) {
-
-                warningCount++;
-                updateWarnings();
-
+                faceProblemCounted = true;
+                if (
+                    !faceEvidenceCaptured &&
+                    !ExamMonitor.isFaceServerMonitoring() &&
+                    ["no-face", "looking-away"].includes(currentState)
+                ) {
+                    faceEvidenceCaptured = true;
+                    const eventType = FACE_STATE_EVENT[currentState];
+                    saveFaceEvidence(eventType);
+                }
+                addWarning(FACE_MESSAGE[currentState] || "Face check failed.", "high");
             }
 
             lastMonitoringState = currentState;
+
+            // Log face-absent / multiple-face / looking-away intervals
+            faceTracker.update(FACE_STATE_EVENT[currentState] || "ok");
         }
 
     } catch (error) {
@@ -1103,7 +1421,8 @@ async function detectExamFace() {
 function updateWarnings() {
 
     document.getElementById("warningDisplay").textContent =
-        "Monitoring Warnings: " + warningCount;
+        "Monitoring Warnings: " + warningCount +
+        (maxWarnings > 0 ? " / " + maxWarnings : "");
 
 }
 // ===============================
@@ -1170,7 +1489,7 @@ function updateTimerDisplay() {
 // SUBMIT EXAM
 // ===============================
 
-function submitExam(autoSubmit = false) {
+function submitExam(autoSubmit = false, terminated = false) {
 
     if (examFinished) {
         return;
@@ -1211,6 +1530,20 @@ function submitExam(autoSubmit = false) {
     clearInterval(timerInterval);
 
     clearTimeout(faceDetectionInterval);
+
+    // STOP MONITORING
+
+    faceTracker.flush();
+
+    const activityStats = browserActivity ? browserActivity.stats() : null;
+
+    if (browserActivity) browserActivity.stop();
+
+    if (liveStream) liveStream.stop();
+
+    if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(function () {});
+    }
 
     // STOP WEBCAM
 
@@ -1288,14 +1621,32 @@ function submitExam(autoSubmit = false) {
     document.getElementById("message").textContent =
         resultMessage;
 
+    if (terminated) {
+        document.querySelector("#result h2").textContent =
+            "Exam submitted automatically";
+
+        document.querySelector("#result .card-sub").textContent =
+            "You reached the monitoring warning limit (" + maxWarnings +
+            "). Your answers up to that point have been saved, and your examiner will review the monitoring record.";
+    }
+
     document.getElementById("warnings").textContent =
-        "Monitoring Warnings: " + warningCount;
+        "Monitoring Warnings: " + warningCount +
+        (maxWarnings > 0 ? " / " + maxWarnings : "");
 
     timerElement.textContent = "Submitted";
 
     // SAVE EXAM RESULT
 
+    const monitorSession = ExamMonitor.currentSession();
+
     const resultDetails = {
+
+        student: sessionStorage.getItem("username") || "Student",
+
+        sessionId: monitorSession ? monitorSession.session_id : null,
+
+        examId: selectedExam ? selectedExam.id : null,
 
         examName: examTitle,
 
@@ -1307,6 +1658,8 @@ function submitExam(autoSubmit = false) {
 
         warnings: warningCount,
 
+        status: terminated ? "Terminated (warning limit)" : "Completed",
+
         date: new Date().toLocaleString(),
 
         answers: answers,
@@ -1314,6 +1667,14 @@ function submitExam(autoSubmit = false) {
         markedForReview: markedForReview
 
     };
+
+    // SAVE THE RESULT ON THE SERVER, under the logged-in student
+    // (the local copies below are refreshed from the server on the next page)
+
+    if (window.ExamDataSync && !ExamDataSync.saveResult(resultDetails)) {
+        alert("Your answers were submitted, but the result could not be saved to the server. " +
+            "Please tell your examiner.");
+    }
 
     // SAVE COMPLETED ATTEMPTS
 
@@ -1354,6 +1715,26 @@ function submitExam(autoSubmit = false) {
         JSON.stringify(examResults)
     );
 
+    ExamMonitor.logEvent("exam_submitted", {
+        auto_submit: autoSubmit,
+        terminated: terminated,
+        score: score,
+        total_questions: totalQuestions,
+        percentage: percentage,
+        warnings: warningCount
+    });
+
+    ExamMonitor.endSession({
+        score: score,
+        total_questions: totalQuestions,
+        percentage: percentage,
+        warnings: warningCount,
+        warning_limit: maxWarnings,
+        auto_submit: autoSubmit,
+        terminated: terminated,
+        interaction: activityStats
+    });
+
     console.log("Exam submitted successfully.");
 
     console.log("Exam Result:", resultDetails);
@@ -1364,26 +1745,9 @@ function submitExam(autoSubmit = false) {
 // ===============================
 // TAB SWITCH DETECTION
 // ===============================
-
-document.addEventListener("visibilitychange", function () {
-
-    if (
-        document.hidden &&
-        examStarted &&
-        !examFinished
-    ) {
-
-        warningCount++;
-
-        updateWarnings();
-
-        alert(
-            "Warning! Switching tabs during the examination is not allowed."
-        );
-
-    }
-
-});
+// Handled by ExamMonitor.startBrowserActivity (see handleViolation):
+// tab switches, focus loss, full screen exit, copy/paste, right-click
+// and blocked shortcuts are logged and shown as on-screen warnings.
 
 
 // ===============================

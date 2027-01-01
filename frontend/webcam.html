@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Webcam Check | Exam Guard</title>
     <script src="auth.js"></script>
+    <script src="data-sync.js"></script>
+    <script src="kyc-camera.js"></script>
     <script>requireRole("student");</script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12,6 +14,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js"></script>
+    <script src="monitoring.js"></script>
+    <script>
+        // The camera may only be used after the student has given consent.
+        if (!ExamMonitor.hasConsent(sessionStorage.getItem("selectedExamIndex"))) {
+            window.location.replace("consent.html");
+        }
+    </script>
 
     <style>
         .cam-card {
@@ -111,9 +120,11 @@
     <div class="stepper" aria-label="Exam progress" style="justify-content: center;">
         <span class="step done"><span class="step-num">✓</span>Instructions</span>
         <span class="step-line"></span>
-        <span class="step active"><span class="step-num">2</span>Webcam check</span>
+        <span class="step done"><span class="step-num">✓</span>Consent</span>
         <span class="step-line"></span>
-        <span class="step"><span class="step-num">3</span>Examination</span>
+        <span class="step active"><span class="step-num">3</span>Webcam check</span>
+        <span class="step-line"></span>
+        <span class="step"><span class="step-num">4</span>Examination</span>
     </div>
 
     <div class="card cam-card">
@@ -138,6 +149,11 @@
             <div class="status-row">
                 <span class="icon-chip violet"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>
                 <div><small>Face detection</small><p id="faceStatus">Face detection is waiting...</p></div>
+            </div>
+            <div class="status-row" id="identityRow" hidden>
+                <span class="icon-chip green"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8.5 8 9 4.5-.5 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></span>
+                <div style="flex:1"><small>Identity check</small><p id="identityStatus">Start the webcam, then confirm it's you. You'll be asked to blink.</p></div>
+                <button type="button" id="identityBtn" onclick="checkIdentity()" disabled>Verify it's me</button>
             </div>
         </div>
 
@@ -188,7 +204,7 @@ async function startCamera() {
         document.getElementById("status").innerText =
             "Webcam is active.";
 
-        document.getElementById("continueBtn").disabled = false;
+        updateContinue();
 
     } catch (error) {
 
@@ -215,11 +231,75 @@ function stopCamera() {
         document.getElementById("faceStatus").innerText =
             "Face detection is waiting...";
 
-        document.getElementById("continueBtn").disabled = true;
+        updateContinue();
     }
 }
 
+// ---------- Identity check (KYC face match + blink liveness) ----------
+
+let identityRequired = false;
+let identityOk = false;
+let identityRecording = false;
+
+function updateContinue() {
+    const cameraOn = !!stream;
+    document.getElementById("identityBtn").disabled = !cameraOn || identityOk;
+    document.getElementById("continueBtn").disabled =
+        !cameraOn || (identityRequired && !identityOk);
+}
+
+KycApi.status().then(function (data) {
+    identityRequired = !!data.required;
+    if (!identityRequired) return;
+    if (data.status !== "approved") {
+        alert("Please verify your identity before taking an exam.");
+        window.location.href = "kyc.html";
+        return;
+    }
+    document.getElementById("identityRow").hidden = false;
+    updateContinue();
+}).catch(function () {});
+
+function selectedExamId() {
+    const exams = JSON.parse(localStorage.getItem("examinations") || "[]");
+    const exam = exams[Number(sessionStorage.getItem("selectedExamIndex"))];
+    return exam && exam.id ? exam.id : null;
+}
+
+async function checkIdentity() {
+    const status = document.getElementById("identityStatus");
+    const button = document.getElementById("identityBtn");
+    const video = document.getElementById("camera");
+    button.disabled = true;
+    status.style.color = "";
+    identityRecording = true;
+    try {
+        const frames = await KycCamera.recordWithPrompt(video, function (t) { status.innerText = t; });
+        status.innerText = "Checking…";
+        const result = await KycApi.faceCheck(frames, selectedExamId());
+        if (result.matched) {
+            identityOk = true;
+            status.innerText = "✓ Identity confirmed. You can start the exam within " + result.valid_minutes + " minutes.";
+            status.style.color = "green";
+        } else {
+            status.innerText = "✗ " + (result.reason || "Identity not confirmed") + ". Please try again.";
+            status.style.color = "red";
+        }
+    } catch (error) {
+        status.innerText = "✗ " + error.message;
+        status.style.color = "red";
+    } finally {
+        identityRecording = false;
+    }
+    updateContinue();
+}
+
 function continueExam() {
+
+    if (identityRequired && !identityOk) {
+        alert("Please complete the identity check first.");
+        return;
+    }
 
     window.location.href = "exam.html";
 
@@ -246,6 +326,12 @@ async function detectFace() {
     const faceStatus = document.getElementById("faceStatus");
 
     if (!stream || !video.videoWidth) {
+        return;
+    }
+
+    // Paused while the identity burst records, so frames are captured on time
+    if (identityRecording) {
+        setTimeout(detectFace, 300);
         return;
     }
 

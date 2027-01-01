@@ -33,6 +33,9 @@ ExamGuard is an authentication backend for a Smart Examination Monitoring Platfo
 | GET | /admin/dashboard | Admin-only access |
 | GET | /examiner/dashboard | Examiner-only access |
 | GET | /student/dashboard | Student-only access |
+| POST | /integrity/sessions/{session_id}/calculate | Calculate and store a session score |
+| POST | /reports/generate-from-session/{session_id} | Generate an AI integrity report |
+| GET | /reports/{session_id} | Retrieve saved reports for a session |
 
 ## How to Run
 
@@ -42,6 +45,8 @@ ExamGuard is an authentication backend for a Smart Examination Monitoring Platfo
    `pip install -r requirements.txt`
 
 3. Configure the SECRET_KEY in the `.env` file.
+   To enable AI integrity reports, also set `GEMINI_API_KEY` (and optionally
+   `GEMINI_MODEL`) in `.env`. Reports are unavailable until this is configured.
 4. Create the test users:
 
    `python create_test_users.py`
@@ -53,6 +58,10 @@ ExamGuard is an authentication backend for a Smart Examination Monitoring Platfo
 6. Open Swagger documentation:
 
    `http://127.0.0.1:8000/docs`
+
+The examiner/admin frontend includes AI Integrity Reports and risk-based report
+review pages. Report text is generated from recorded session data and requires
+human review; it is not a finding of misconduct.
 
 ## Security
 - Passwords are stored as hashes.

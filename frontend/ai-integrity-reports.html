@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Integrity Reports | Exam Guard</title>
+    <script src="auth.js"></script>
+    <script src="data-sync.js"></script>
+    <script>requireRole("examiner", "admin");</script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js"></script>
+</head>
+<body>
+<header class="appbar">
+    <div class="appbar-inner">
+        <div class="brand">
+            <span class="brand-mark"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8.5 8 9 4.5-.5 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <span class="brand-name">Exam Guard</span>
+        </div>
+        <span class="appbar-tag">AI integrity reports</span>
+    </div>
+</header>
+
+<main class="page" data-report-mode="reports">
+    <div class="page-head">
+        <div>
+            <a class="back-link" href="#" onclick="window.location.href = ROLE_HOME[getRole()]; return false;">← Back to dashboard</a>
+            <h1>AI Integrity Reports</h1>
+            <p>Review a session’s monitoring record and its AI-generated integrity report.</p>
+        </div>
+        <span class="badge neutral" id="reportSource">Loading session data…</span>
+    </div>
+
+    <div class="notice info">
+        <div><strong>Human review required.</strong> Reports summarize recorded monitoring signals. The integrity score and report are not proof of misconduct.</div>
+    </div>
+
+    <div class="report-toolbar">
+        <label for="reportSession">Exam session
+            <select id="reportSession">
+                <option value="">Loading sessions…</option>
+            </select>
+        </label>
+        <a class="btn btn-secondary" href="ai-report-testing.html">Open risk-based report review</a>
+    </div>
+
+    <div class="report-grid">
+        <section class="card">
+            <h2 class="report-section-title">Session overview</h2>
+            <div class="report-metrics">
+                <p><strong>Student:</strong> <span id="reportStudent">—</span></p>
+                <p><strong>Exam:</strong> <span id="reportExam">—</span></p>
+                <p><strong>Started:</strong> <span id="reportStarted">—</span></p>
+                <p><strong>Event records:</strong> <span id="reportEventCount">—</span></p>
+                <p><strong>Rule alerts:</strong> <span id="reportAlertCount">—</span></p>
+                <p><strong>Integrity score:</strong> <span id="reportScore">Not provided</span></p>
+                <p><strong>Indicative event risk:</strong> <span id="reportRisk">Not provided</span></p>
+            </div>
+            <p class="disclaimer">The score is a heuristic based on recorded events and face observations. Review the underlying evidence; it is not an automated misconduct finding.</p>
+        </section>
+
+        <section class="card">
+            <div class="card-header">
+                <div>
+                    <h2>Generated report</h2>
+                    <p class="card-sub">AI-generated report content from the backend</p>
+                </div>
+                <span class="badge neutral" id="aiReportStatus">Waiting</span>
+            </div>
+            <div class="ai-report-content" id="aiReportText" aria-live="polite">Select a session to generate its report.</div>
+        </section>
+    </div>
+
+    <section class="card">
+        <h2 class="report-section-title">Session event summary</h2>
+        <ul class="report-events" id="reportEvents"></ul>
+        <p class="empty" id="reportEventsEmpty" hidden>No event records are available for this session.</p>
+    </section>
+</main>
+
+<footer class="site-footer">Exam Guard © 2026</footer>
+<script src="monitoring.js"></script>
+<script src="ai-reports.js"></script>
+</body>
+</html>
